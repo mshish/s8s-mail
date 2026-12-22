@@ -1,6 +1,6 @@
 /**
- * Outbound mail provider contract. One provider is active per deployment
- * (env.MAIL_PROVIDER). JMAP submission and system mail (magic links,
+ * Outbound mail provider contract. env.MAIL_PROVIDER is the deployment's default and
+ * env.SES_DOMAINS moves single From domains to Amazon SES. JMAP submission and system mail (magic links,
  * invites) both go through it; neither knows which provider is behind it.
  */
 
@@ -16,6 +16,11 @@ export interface OutboundMessage {
 export interface SendResult {
   /** Provider's id for the message, when it returns one. */
   providerMessageId?: string;
+  /**
+   * The Message-ID recipients see (no angle brackets), when the provider replaced ours.
+   * Replies reference this one, so the stored message has to know it.
+   */
+  messageId?: string;
 }
 
 export class SendError extends Error {
@@ -31,7 +36,7 @@ export class SendError extends Error {
 }
 
 export interface SendProvider {
-  readonly name: "mailgun";
+  readonly name: "mailgun" | "ses";
   /** Largest raw message (bytes) the provider accepts. */
   readonly maxMessageBytes: number;
   /** Largest recipient count per message. */

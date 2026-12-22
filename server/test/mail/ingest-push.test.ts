@@ -28,6 +28,9 @@ describe("push", () => {
     expect(first["@type"]).toBe("StateChange");
     expect(Object.keys(first.changed)).toEqual([accountId]);
     expect(Object.keys(first.changed[accountId]!).toSorted()).toEqual([
+      "Calendar",
+      "CalendarEvent",
+      "CalendarEventNotification",
       "Email",
       "EmailDelivery",
       "Mailbox",

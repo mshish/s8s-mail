@@ -8,8 +8,12 @@ I want a low (or ideally no) maintenance email server that has $0 running cost. 
 
 **Mail**
 - Receives mail through Cloudflare Email Routing (Worker `email()` handler).
-- Mailboxes are served over **JMAP only** (RFC 8620 core, RFC 8621 mail). Email only: no CardDAV/CalDAV.
-- Outbound goes through a pluggable provider. V1 ships Mailgun (HTTP API), one active provider per deployment (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
+- Mailboxes are served over **JMAP only** (RFC 8620 core, RFC 8621 mail). No CardDAV/CalDAV.
+- Outbound goes through a pluggable provider. Ships Mailgun and Amazon SES (HTTP APIs), chosen per deployment or per From domain (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
+
+**Calendar**
+- Calendars and repeating events in the webmail, with `.ics` import. Every account has one.
+- Invitations and answers go out from the account's own address, on any served domain. See [docs/calendar.md](docs/calendar.md) for how it works and what is left out (phone calendar apps, sharing).
 
 **Accounts and addresses**
 - Multi-user. Admins create accounts and hand over an invite link; there is no public signup.
@@ -44,7 +48,7 @@ Module internals live in the READMEs under `server/src/` (`auth`, `jmap`, `mail`
 
 | Store | Holds |
 |---|---|
-| Account DO (one SQLite Durable Object per JMAP account, `idFromName(accountId)`) | Mailboxes, emails, threads, keywords, JMAP state counters, a trigger-maintained change log, FTS5 search. The single writer for that account. |
+| Account DO (one SQLite Durable Object per JMAP account, `idFromName(accountId)`) | Mailboxes, emails, threads, keywords, calendars, JMAP state counters, a trigger-maintained change log, FTS5 search. The single writer for that account. |
 | R2 | Raw `.eml` messages and uploaded blobs, keyed by blobId. No message bodies in SQLite rows. |
 | D1 (one database) | The global directory only: Better Auth tables, users to accounts, domains, address to account routing, invites, later shared-mailbox grants. **No mail data.** |
 

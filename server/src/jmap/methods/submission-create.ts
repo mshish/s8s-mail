@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeRecipient } from "../../mail/headers";
 import { envelopeFromEmail, removeBccHeader } from "../../mime";
-import { SendError } from "../../send";
+import { SendError, getSendProvider } from "../../send";
 import type { SendProvider } from "../../send";
 import { blobKey } from "../../store/blob";
 import type { DeliveryStatus } from "../../store/jmap-types";
@@ -55,7 +55,6 @@ export async function createSubmission(
   ctx: MethodContext,
   accountId: string,
   obj: Record<string, unknown>,
-  provider: SendProvider,
   identities: Awaited<ReturnType<typeof loadIdentities>>["list"],
   accountAddresses: Set<string>,
 ): Promise<{ ok: Created } | { error: SetError }> {
@@ -100,6 +99,9 @@ export async function createSubmission(
       },
     };
   }
+
+  // By From domain: that is the domain the provider has to sign for.
+  const provider = getSendProvider(ctx.env, identity.email);
 
   let mailFrom: string;
   let rcptTo: string[];
@@ -162,9 +164,11 @@ export async function createSubmission(
   const raw = removeBccHeader(new Uint8Array(await obj2.arrayBuffer()));
 
   let providerMessageId: string | null = null;
+  let sentMessageId: string | null = null;
   try {
     const sent = await provider.send({ mailFrom, rcptTo, raw });
     providerMessageId = sent.providerMessageId ?? null;
+    sentMessageId = sent.messageId ?? null;
   } catch (err) {
     if (err instanceof SendError) return { error: sendErrorToSetError(err, provider) };
     throw err;
@@ -191,6 +195,7 @@ export async function createSubmission(
     undoStatus: "final",
     deliveryStatus,
     providerMessageId,
+    sentMessageId,
   });
   const o = submissionObject(row);
   return {

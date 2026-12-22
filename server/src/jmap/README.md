@@ -1,4 +1,4 @@
-JMAP API (RFC 8620 core, RFC 8621 mail + submission): session, methods, upload/download, event source.
+JMAP API (RFC 8620 core, RFC 8621 mail + submission, draft-ietf-jmap-calendars): session, methods, upload/download, event source.
 
 ## Mounting
 
@@ -24,6 +24,8 @@ Routes: `GET /session`, `POST /api`, `POST /upload/:accountId/`, `GET /download/
 
 Implemented: `Core/echo`; `Mailbox/get|changes|query|set`; `Thread/get|changes`; `Email/get|changes|query|set|import`; `SearchSnippet/get`; `Identity/get|set`; `EmailSubmission/get|changes|query|set`.
 
+Calendars (see [docs/calendar.md](../../../docs/calendar.md)): `Calendar/get|changes|set`; `CalendarEvent/get|changes|query|set|parse`; `ParticipantIdentity/get|set`; `CalendarEventNotification/get|changes|query|set`. Rules about events (time zones, recurrence overrides, iCalendar, who gets which mail) are in `../calendar`, which knows nothing of JMAP or storage.
+
 Answered with `cannotCalculateChanges`: `Mailbox/queryChanges`, `Email/queryChanges`, `EmailSubmission/queryChanges`, `Identity/changes` (clients re-run the query). `Email/query` returns `canCalculateChanges: false`.
 
 Partial / deliberate limits:
@@ -32,6 +34,8 @@ Partial / deliberate limits:
 - `Email/set` create takes `textBody`/`htmlBody`/`attachments`/`bodyValues` (no `bodyStructure`), extra headers via `headers` or `header:Name:asText|asRaw|asAddresses`. Update accepts only `keywords` and `mailboxIds` (whole value or patch paths). Keywords are stored lower-case.
 - `Mailbox/set`: system roles cannot be destroyed or re-roled; no `filterAsTree`/`sortAsTree`.
 - `Identity/set`: update `name`, `replyTo`, `bcc`, `textSignature`, `htmlSignature` only; create/destroy are `forbidden` (addresses and aliases are managed by the admin in D1). The Identity id is `i` + 24 hex of SHA-256(address).
+- `CalendarEvent/query` never expands a series (`cannotCalculateOccurrences`), and `CalendarEvent/set` answers an id this server cannot have made with `invalidProperties`, not `notFound`: Bulwark sends such an id to find out whether it has to expand series itself.
+- `CalendarEvent/get` leaves out unknown property names instead of refusing them, since Bulwark also asks for names of older drafts.
 - Not enforced: `maxConcurrentRequests` / `maxConcurrentUpload` (advertised only; the Worker is stateless).
 
 ## Client compatibility: Bulwark
@@ -50,7 +54,7 @@ What the webmail client expects from this server. Verified against Bulwark v1.14
 
 - **Unparsed messages.** `Email/get` on a `pending`/`failed` row (the DO alarm has not produced bodies yet): body properties are parsed on demand inside the request for raw messages up to 128 KiB, at most 3 per request, not persisted. Otherwise the response carries a placeholder `textBody` and `bodyValues` with `isTruncated: true`, which Bulwark answers by refetching. List-style properties (`preview`, `hasAttachment`) are whatever the DO stored (`""`/false until parsed). Downloading a part blob that is missing in R2 re-parses the raw message (up to 1 MiB).
 - **R2 read budget.** Body values and header reads draw from `MethodContext.r2Budget` (30 R2 reads per HTTP request); when it is spent, remaining body values come back `isTruncated: true` with an empty value and `headers` as `[]`, so the client refetches in a new request.
-- **Sending is synchronous.** `EmailSubmission/set` loads the raw message, strips Bcc, calls `provider.send` inside the request and records the submission as `undoStatus: "final"`. There is no queue, retry or undo/delay (`maxDelayedSend: 0`): a retryable provider failure (429, 5xx, network) becomes a `serverFail` SetError and the client resends. Non-retryable failures map to `tooLarge`, `tooManyRecipients`, `noRecipients`, `invalidEmail` (HTTP 400/422), `forbiddenToSend` (everything else). Checks before sending: From must equal the identity address (`forbiddenFrom`), MAIL FROM must be one of the account's addresses (`forbiddenMailFrom`), message size and total attachment bytes against the provider limit (`tooLarge`).
+- **Sending is synchronous.** `EmailSubmission/set` loads the raw message, strips Bcc, calls `provider.send` inside the request and records the submission as `undoStatus: "final"`. The provider is picked by the identity's domain, and a Message-ID the provider replaced becomes the email's `messageId`. There is no queue, retry or undo/delay (`maxDelayedSend: 0`): a retryable provider failure (429, 5xx, network) becomes a `serverFail` SetError and the client resends. Non-retryable failures map to `tooLarge`, `tooManyRecipients`, `noRecipients`, `invalidEmail` (HTTP 400/422), `forbiddenToSend` (everything else). Checks before sending: From must equal the identity address (`forbiddenFrom`), MAIL FROM must be one of the account's addresses (`forbiddenMailFrom`), message size and total attachment bytes against the provider limit (`tooLarge`).
 - **Limits.** `maxSizeUpload` and `maxSizeAttachmentsPerEmail` are both `maxAttachmentBytes(getSendProvider(env))`; upload, Email/set create (per message) and submission enforce it. `deliveryStatus` after a successful provider call is `delivered: "queued"` (delivery results are not tracked).
 - **Downloads** are always `Content-Disposition: attachment` with `nosniff` and a sandbox CSP, since attachment bytes are untrusted on the app origin.
 

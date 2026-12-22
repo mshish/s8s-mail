@@ -1,5 +1,5 @@
 ---
-Last updated: 2026-10-25
+Last updated: 2026-12-22
 ---
 
 # Considerations in choosing an outbound email provider
@@ -38,6 +38,8 @@ This also includes providers that are SES wrappers, like Resend.
 
 According to Amazon SES, the Message-ID header will be overridden ([docs](https://docs.aws.amazon.com/ses/latest/dg/header-fields.html#:~:text=If%20you%20provide%20a%20Message%2DID%20header%2C%20Amazon%20SES%20overrides%20the%20header%20with%20its%20own%20value.)).
 
+SES is supported anyway, for deployments that send from several domains: Mailgun's free plan covers one. SES returns its Message-ID as soon as it accepts a message, so the server stores that one after sending (see `server/src/send/README.md`).
+
 ## Mailgun
 
-This brings us to the only email provider we currently support, as it lets us freely set our own Message-ID.
+This brings us to the default provider, as it lets us freely set our own Message-ID.

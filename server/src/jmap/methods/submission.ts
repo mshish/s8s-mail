@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { getSendProvider } from "../../send";
-import type { SendProvider } from "../../send";
 import type { MethodContext } from "../context";
 import { MethodError } from "../errors";
 import { MultiResponse, type MethodDef } from "../registry";
@@ -41,9 +40,8 @@ async function submissionSet(ctx: MethodContext, raw: Record<string, unknown>) {
   if (args.ifInState != null && args.ifInState !== before.EmailSubmission) {
     throw new MethodError("stateMismatch");
   }
-  let provider: SendProvider;
   try {
-    provider = getSendProvider(ctx.env);
+    getSendProvider(ctx.env);
   } catch (err) {
     throw new MethodError("serverFail", err instanceof Error ? err.message : "No send provider");
   }
@@ -55,7 +53,7 @@ async function submissionSet(ctx: MethodContext, raw: Record<string, unknown>) {
     const { list: identities } = await loadIdentities(ctx, accountId);
     const addrs = new Set((await ctx.accountAddresses(accountId)).map((a) => a.address));
     for (const [cid, obj] of creates) {
-      const r = await createSubmission(ctx, accountId, obj, provider, identities, addrs);
+      const r = await createSubmission(ctx, accountId, obj, identities, addrs);
       if ("error" in r) notCreated[cid] = r.error;
       else {
         created[cid] = r.ok.object;
