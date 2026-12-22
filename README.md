@@ -9,7 +9,7 @@ I want a low (or ideally no) maintenance email server that has $0 running cost. 
 **Mail**
 - Receives mail through Cloudflare Email Routing (Worker `email()` handler).
 - Mailboxes are served over **JMAP only** (RFC 8620 core, RFC 8621 mail). Email only: no CardDAV/CalDAV.
-- Outbound goes through a pluggable provider. V1 ships Mailgun (HTTP API), one active provider per deployment (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
+- Outbound goes through a pluggable provider. Ships Mailgun and Amazon SES (HTTP APIs), chosen per deployment or per From domain (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
 
 **Accounts and addresses**
 - Multi-user. Admins create accounts and hand over an invite link; there is no public signup.

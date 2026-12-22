@@ -13,3 +13,7 @@ BOOTSTRAP_TOKEN=replace-with-a-random-token
 
 # API key of the configured MAIL_PROVIDER (see server/src/send).
 MAIL_PROVIDER_API_KEY=
+
+# Only when Amazon SES sends (MAIL_PROVIDER "ses", or any domain in SES_DOMAINS).
+# SES_ACCESS_KEY_ID=
+# SES_SECRET_ACCESS_KEY=

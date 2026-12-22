@@ -27,7 +27,7 @@ Serverless JMAP mail server on Cloudflare Workers. Features, architecture and co
 - Build our own frontend, not compatibility layers: no Stalwart endpoints (`/api/auth`, `/api/discover`) or `x:` methods, and **never advertise `urn:stalwart:jmap`**.
 - No public signup on any auth method. Better Auth core plaintext-password endpoints stay disabled.
 - Outbound mail goes through the provider abstraction. Adding a provider must not touch JMAP or storage code.
-- Only Cloudflare products that are GA or in open public beta. Mailgun is the only external service.
+- Only Cloudflare products that are GA or in open public beta. Mailgun and Amazon SES (sending only) are the only external services.
 - **Never copy Bulwark code (AGPL) into this repo (MIT).** Reading it for reference is fine.
 
 ## Workers Free is the target plan

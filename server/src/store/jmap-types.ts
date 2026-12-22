@@ -288,6 +288,8 @@ export type SubmissionRow = {
 export type SubmissionCreateInput = Omit<SubmissionRow, "id"> & {
   accountId: string;
   providerMessageId: string | null;
+  /** Message-ID recipients see when the provider replaced ours; becomes the email's own. */
+  sentMessageId: string | null;
 };
 
 /** The few Email fields EmailSubmission/set needs. */
