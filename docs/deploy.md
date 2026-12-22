@@ -36,6 +36,17 @@ Set the API key of the provider in `MAIL_PROVIDER` (if you don't need to send em
 pnpm wrangler secret put MAIL_PROVIDER_API_KEY -c wrangler.local.jsonc
 ```
 
+To send through Amazon SES, for every domain (`"MAIL_PROVIDER": "ses"`) or only some (`"SES_DOMAINS": "example.org"`):
+
+1. In SES, in the region you set as `SES_REGION`, create an identity for each domain with Easy DKIM. Add its three CNAME records to DNS, not proxied.
+2. Create an IAM user that is allowed only `ses:SendEmail` and `ses:SendRawEmail` on those identities. Put its access key in the two secrets below.
+3. Request production access. Until AWS grants it, SES delivers only to verified addresses.
+
+```bash
+pnpm wrangler secret put SES_ACCESS_KEY_ID -c wrangler.local.jsonc
+pnpm wrangler secret put SES_SECRET_ACCESS_KEY -c wrangler.local.jsonc
+```
+
 `OPAQUE_SERVER_SETUP` is the OPAQUE server key (see `server/src/auth/README.md`). Every password depends on it, so create it once and keep a copy: if it is lost or changed, all passwords stop working. This writes it to the gitignored `.dev.vars.deploy` and uploads it without printing it:
 
 ```bash

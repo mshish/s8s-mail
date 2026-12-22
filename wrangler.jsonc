@@ -58,6 +58,11 @@
     "MAILGUN_REGION": "us",
     // Sending domain configured at the provider (Mailgun) — TODO(deploy): real value in the local deploy config.
     "MAILGUN_DOMAIN": "example.com",
+    // Amazon SES, used when MAIL_PROVIDER is "ses" and for the From domains in SES_DOMAINS
+    // (comma-separated) whatever MAIL_PROVIDER is. Needs the SES_ACCESS_KEY_ID and
+    // SES_SECRET_ACCESS_KEY secrets, which aren't in "required" because Mailgun doesn't use them.
+    "SES_REGION": "us-east-1",
+    "SES_DOMAINS": "",
     // From header for system mail (magic links, invites) — TODO(deploy).
     "SYSTEM_MAIL_FROM": "S8S Mail <no-reply@example.com>",
     // Public origin of this Worker (Better Auth baseURL / OIDC issuer) — TODO(deploy).

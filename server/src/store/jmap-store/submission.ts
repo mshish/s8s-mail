@@ -8,6 +8,7 @@ import type {
   SubmissionRow,
 } from "../jmap-types";
 import type { EmailAddress } from "../types";
+import { normalizeMessageId } from "../threading";
 import { chunkIds, json, type Row, type StoreSql } from "./sql";
 
 export function identitySettings(sql: StoreSql): IdentitySettingRow[] {
@@ -72,6 +73,21 @@ export function submissionFromRow(sql: StoreSql, r: Row): SubmissionRow {
   };
 }
 
+/**
+ * Records the Message-ID a provider gave a sent email. Recipients reply to that one, so it
+ * joins the email's thread and becomes its JMAP `messageId`, which our own follow-ups
+ * reference. The id we generated keeps its thread_ref row. The .eml in R2 is not rewritten.
+ */
+function adoptMessageId(sql: StoreSql, emailId: string, messageId: string): void {
+  sql.run("UPDATE email SET message_id = ? WHERE id = ?", messageId, emailId);
+  sql.run(
+    `INSERT INTO thread_ref (message_id, thread_id) SELECT ?, thread_id FROM email WHERE id = ?
+     ON CONFLICT(message_id) DO NOTHING`,
+    normalizeMessageId(messageId),
+    emailId,
+  );
+}
+
 export function submissionCreate(sql: StoreSql, input: SubmissionCreateInput): SubmissionRow {
   const id = newId("e").replace(/^e/, "s");
   sql.run(
@@ -89,6 +105,7 @@ export function submissionCreate(sql: StoreSql, input: SubmissionCreateInput): S
     input.deliveryStatus ? JSON.stringify(input.deliveryStatus) : null,
     input.providerMessageId,
   );
+  if (input.sentMessageId) adoptMessageId(sql, input.emailId, input.sentMessageId);
   return { ...input, id };
 }
 
