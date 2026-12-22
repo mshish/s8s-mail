@@ -1,5 +1,7 @@
-import PostalMime from "postal-mime";
-import { partBlobId } from "./blob";
+import PostalMime, { addressParser, type Email } from "postal-mime";
+import { senderAuth } from "../calendar/auth-results";
+import { MAX_PART_OBJECTS, partBlobId } from "./blob";
+import { MAX_ITIP_BYTES, type CalendarPart } from "./itip-pending";
 import type { BodyPart } from "./types";
 
 /** RFC 8621 §4.1.4: Email.preview is at most 256 characters. */
@@ -25,6 +27,8 @@ export type ParsedBody = {
   ftsBody: string;
   /** Decoded part contents, in partId order. */
   parts: ParsedPart[];
+  /** The calendar part of an invitation, answer or cancellation. */
+  calendar: CalendarPart | null;
 };
 
 const encoder = new TextEncoder();
@@ -168,5 +172,22 @@ export async function parseMessage(
     attachments,
     ftsBody: plain.length > FTS_BODY_MAX_CHARS ? plain.slice(0, FTS_BODY_MAX_CHARS) : plain,
     parts,
+    calendar: calendarPart(email, attachments),
   };
+}
+
+/**
+ * Calendar mail the server may act on: one text/calendar part with a method, and exactly one
+ * From address, because that address is what Authentication-Results vouch for.
+ */
+function calendarPart(email: Email, attachments: BodyPart[]): CalendarPart | null {
+  const i = email.attachments.findIndex((a) => a.mimeType === "text/calendar" && a.method);
+  const part = attachments[i];
+  if (!part || part.size > MAX_ITIP_BYTES || i >= MAX_PART_OBJECTS - 2) return null;
+  const senders = email.headers
+    .filter((h) => h.key === "from")
+    .flatMap((h) => addressParser(h.value));
+  const from = senders.length === 1 ? senders[0]!.address?.toLowerCase() : undefined;
+  if (!from) return null;
+  return { blobId: part.blobId!, from, auth: senderAuth(email.headers, from) };
 }

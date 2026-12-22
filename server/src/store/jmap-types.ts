@@ -19,6 +19,9 @@ export type AllStates = {
   Thread: string;
   EmailSubmission: string;
   Identity: string;
+  Calendar: string;
+  CalendarEvent: string;
+  CalendarEventNotification: string;
 };
 
 export type ChangesResult =

@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { blobKey, MAX_PART_OBJECTS, partBlobId } from "./blob";
 import type { AccountDb } from "./email-insert";
+import { applyNextCalendarMail, hasCalendarMail, queueCalendarMail } from "./itip-pending";
 import { parseMessage } from "./parse";
 import * as schema from "./schema";
 import type { EmailAddress } from "./types";
@@ -14,17 +15,17 @@ function addressText(list: EmailAddress[] | null | undefined): string {
   return (list ?? []).map((a) => (a.name ? `${a.name} ${a.email}` : a.email)).join(" ");
 }
 
-/** What the deferred parse needs from the Durable Object that owns the account. */
+/** What the deferred work needs from the Durable Object that owns the account. */
 export interface ParseHost {
   db: AccountDb;
   storage: DurableObjectStorage;
-  blobs: R2Bucket;
+  env: Pick<Env, "BLOBS" | "DB">;
   accountId(): string | null;
   /** Pushes a StateChange to subscribers. */
   broadcast(): void;
 }
 
-/** Arms the parse alarm if an email is waiting for its body to be parsed. */
+/** Arms the alarm if an email waits for its body to be parsed, or calendar mail to be applied. */
 export async function scheduleParseIfPending(
   db: AccountDb,
   storage: DurableObjectStorage,
@@ -36,18 +37,25 @@ export async function scheduleParseIfPending(
     .where(eq(email.parseState, "pending"))
     .limit(1)
     .get();
-  if (!pending) return;
+  if (!pending && !hasCalendarMail(storage)) return;
   const current = await storage.getAlarm();
   if (current === null) await storage.setAlarm(Date.now() + delayMs);
+}
+
+/** One alarm run: parses one email, or applies one calendar mail once none is left to parse. */
+export async function runNextPending(host: ParseHost): Promise<void> {
+  if (await parseNextPending(host)) return;
+  const delayMs = await applyNextCalendarMail(host);
+  await scheduleParseIfPending(host.db, host.storage, delayMs);
 }
 
 /**
  * Parses ONE pending email per invocation (10 ms CPU on Free). The attempt counter is
  * incremented and flushed to disk before any work: an invocation killed for exceeding
  * the CPU limit never reaches its own error handling, so on the next alarm the counter
- * is what marks the message `failed` after MAX_PARSE_ATTEMPTS tries.
+ * is what marks the message `failed` after MAX_PARSE_ATTEMPTS tries. False when none waits.
  */
-export async function parseNextPending(host: ParseHost): Promise<void> {
+async function parseNextPending(host: ParseHost): Promise<boolean> {
   const { db, storage } = host;
   const row = db
     .select()
@@ -56,12 +64,12 @@ export async function parseNextPending(host: ParseHost): Promise<void> {
     .orderBy(asc(email.receivedAt))
     .limit(1)
     .get();
-  if (!row) return;
+  if (!row) return false;
 
   if (row.parseAttempts >= MAX_PARSE_ATTEMPTS) {
     markFailed(db, row.id, row.parseError ?? "parse attempts exhausted (CPU limit?)");
     await scheduleParseIfPending(db, storage);
-    return;
+    return true;
   }
   const attempt = row.parseAttempts + 1;
   db.update(email).set({ parseAttempts: attempt }).where(eq(email.id, row.id)).run();
@@ -71,14 +79,14 @@ export async function parseNextPending(host: ParseHost): Promise<void> {
   try {
     const accountId = host.accountId();
     if (!accountId) throw new Error("accountId not set");
-    const obj = await host.blobs.get(blobKey(accountId, row.blobId));
+    const obj = await host.env.BLOBS.get(blobKey(accountId, row.blobId));
     if (!obj) throw new Error("raw message missing in R2");
     const parsed = await parseMessage(obj.body, row.blobId);
 
     // Materialize decoded parts so bodies/attachments are served without re-parsing.
     await Promise.all(
       parsed.parts.slice(0, MAX_PART_OBJECTS).map((p) =>
-        host.blobs.put(blobKey(accountId, partBlobId(row.blobId, p.partId)), p.content, {
+        host.env.BLOBS.put(blobKey(accountId, partBlobId(row.blobId, p.partId)), p.content, {
           httpMetadata: {
             contentType: typeof p.content === "string" ? `${p.type}; charset=utf-8` : p.type,
           },
@@ -113,6 +121,7 @@ export async function parseNextPending(host: ParseHost): Promise<void> {
         `${addressText(row.to)} ${addressText(row.cc)}`.trim(),
         parsed.ftsBody,
       );
+      if (parsed.calendar) queueCalendarMail(storage, row.id, parsed.calendar);
     });
     host.broadcast();
   } catch (err) {
@@ -122,6 +131,7 @@ export async function parseNextPending(host: ParseHost): Promise<void> {
     else db.update(email).set({ parseError: message }).where(eq(email.id, row.id)).run();
   }
   await scheduleParseIfPending(db, storage, failed ? 2000 * attempt : 0);
+  return true;
 }
 
 function markFailed(db: AccountDb, emailId: string, error: string): void {

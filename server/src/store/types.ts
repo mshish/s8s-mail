@@ -66,6 +66,9 @@ export type AccountState = {
   Thread: string;
   /** Changes only when a new message is delivered (RFC 8621 §1.5). */
   EmailDelivery: string;
+  Calendar: string;
+  CalendarEvent: string;
+  CalendarEventNotification: string;
 };
 
 /** WebSocket push payload, a JMAP StateChange object (RFC 8620 §7.1) for one account. */

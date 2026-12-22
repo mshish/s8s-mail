@@ -1,4 +1,4 @@
-JMAP API (RFC 8620 core, RFC 8621 mail + submission): session, methods, upload/download, event source.
+JMAP API (RFC 8620 core, RFC 8621 mail + submission, draft-ietf-jmap-calendars): session, methods, upload/download, event source.
 
 ## Mounting
 
@@ -24,6 +24,8 @@ Routes: `GET /session`, `POST /api`, `POST /upload/:accountId/`, `GET /download/
 
 Implemented: `Core/echo`; `Mailbox/get|changes|query|set`; `Thread/get|changes`; `Email/get|changes|query|set|import`; `SearchSnippet/get`; `Identity/get|set`; `EmailSubmission/get|changes|query|set`.
 
+Calendars (see [docs/calendar.md](../../../docs/calendar.md)): `Calendar/get|changes|set`; `CalendarEvent/get|changes|query|set|parse`; `ParticipantIdentity/get|set`; `CalendarEventNotification/get|changes|query|set`. Rules about events (time zones, recurrence overrides, iCalendar, who gets which mail) are in `../calendar`, which knows nothing of JMAP or storage.
+
 Answered with `cannotCalculateChanges`: `Mailbox/queryChanges`, `Email/queryChanges`, `EmailSubmission/queryChanges`, `Identity/changes` (clients re-run the query). `Email/query` returns `canCalculateChanges: false`.
 
 Partial / deliberate limits:
@@ -32,6 +34,8 @@ Partial / deliberate limits:
 - `Email/set` create takes `textBody`/`htmlBody`/`attachments`/`bodyValues` (no `bodyStructure`), extra headers via `headers` or `header:Name:asText|asRaw|asAddresses`. Update accepts only `keywords` and `mailboxIds` (whole value or patch paths). Keywords are stored lower-case.
 - `Mailbox/set`: system roles cannot be destroyed or re-roled; no `filterAsTree`/`sortAsTree`.
 - `Identity/set`: update `name`, `replyTo`, `bcc`, `textSignature`, `htmlSignature` only; create/destroy are `forbidden` (addresses and aliases are managed by the admin in D1). The Identity id is `i` + 24 hex of SHA-256(address).
+- `CalendarEvent/query` never expands a series (`cannotCalculateOccurrences`), and `CalendarEvent/set` answers an id this server cannot have made with `invalidProperties`, not `notFound`: Bulwark sends such an id to find out whether it has to expand series itself.
+- `CalendarEvent/get` leaves out unknown property names instead of refusing them, since Bulwark also asks for names of older drafts.
 - Not enforced: `maxConcurrentRequests` / `maxConcurrentUpload` (advertised only; the Worker is stateless).
 
 ## Client compatibility: Bulwark

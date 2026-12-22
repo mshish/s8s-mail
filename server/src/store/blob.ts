@@ -52,6 +52,6 @@ export function blobKey(accountId: string, blobId: string): string {
 export const MAX_PART_OBJECTS = 40;
 
 /** Opaque JMAP object id: one prefix letter + 24 hex chars (valid RFC 8620 §1.2 Id). */
-export function newId(prefix: "e" | "t" | "b"): string {
+export function newId(prefix: "e" | "t" | "b" | "c" | "v" | "n"): string {
   return `${prefix}${randomHex(12)}`;
 }

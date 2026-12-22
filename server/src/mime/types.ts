@@ -46,6 +46,11 @@ export interface EmailCreate {
   textBody?: EmailBodyPartRef[] | null;
   htmlBody?: EmailBodyPartRef[] | null;
   attachments?: EmailAttachmentInput[] | null;
+  /**
+   * An iMIP message (RFC 6047): sent as a text/calendar alternative of the text, which is what
+   * Gmail, Outlook and Apple Mail act on, and again as an attached file for everything else.
+   */
+  calendar?: { method: "REQUEST" | "CANCEL" | "REPLY"; content: string } | null;
   /** Extra headers (raw name/value pairs). Headers the builder generates itself are ignored. */
   headers?: EmailHeaderInput | null;
 }
