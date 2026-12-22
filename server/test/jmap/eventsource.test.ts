@@ -43,6 +43,9 @@ describe("JMAP EventSource", () => {
     const initial = events(buf.text, "state")[0];
     expect(initial["@type"]).toBe("StateChange");
     expect(Object.keys(initial.changed["sse-1"]).toSorted()).toEqual([
+      "Calendar",
+      "CalendarEvent",
+      "CalendarEventNotification",
       "Email",
       "EmailDelivery",
       "Mailbox",

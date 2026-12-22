@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { address, mailAccount } from "../db/schema";
 import { accountStub } from "../store/subscribe";
 import { MethodError } from "./errors";
-import type { AccountInfo, AccountStub, AddressRow, Principal } from "./types";
+import type { AccountInfo, AccountStub, AddressRow, CalendarStub, Principal } from "./types";
 
 /**
  * Subrequest budget for one HTTP request. Workers Free allows 50 subrequests (fetch, R2,
@@ -28,6 +28,10 @@ export class MethodContext {
 
   stub(accountId: string): AccountStub {
     return accountStub(this.env, accountId);
+  }
+
+  calendarStub(accountId: string): CalendarStub {
+    return this.stub(accountId) as unknown as CalendarStub;
   }
 
   /** Validates the `accountId` argument against the principal's accounts. */

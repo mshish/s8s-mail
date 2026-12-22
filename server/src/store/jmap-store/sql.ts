@@ -47,6 +47,9 @@ export class StoreSql {
       Thread: this.state("Thread"),
       EmailSubmission: this.state("EmailSubmission"),
       Identity: this.state("Identity"),
+      Calendar: this.state("Calendar"),
+      CalendarEvent: this.state("CalendarEvent"),
+      CalendarEventNotification: this.state("CalendarEventNotification"),
     };
   }
 }

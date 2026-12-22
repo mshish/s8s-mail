@@ -13,6 +13,7 @@ import type { EmailAttachmentInput } from "./types";
 
 export type Node =
   | { t: "text"; subtype: "plain" | "html"; text: string }
+  | { t: "text"; subtype: "calendar"; method: string; text: string }
   | {
       t: "att";
       type: string;
@@ -53,7 +54,14 @@ export function emit(
     out.push(
       utf8(
         pre +
-          foldHeader("Content-Type", [`text/${node.subtype};`, "charset=utf-8"]) +
+          foldHeader(
+            "Content-Type",
+            semicolons([
+              `text/${node.subtype}`,
+              "charset=utf-8",
+              ...(node.subtype === "calendar" ? [`method=${node.method}`] : []),
+            ]),
+          ) +
           `Content-Transfer-Encoding: ${cte}\r\n\r\n`,
       ),
       bytes,

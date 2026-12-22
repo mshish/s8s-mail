@@ -1,5 +1,13 @@
 import { attachmentNode, emit, randomHex, type Node } from "./body";
-import { concat, foldHeader, isAscii, oneLine, phraseTokens, unstructuredTokens } from "./encode";
+import {
+  concat,
+  foldHeader,
+  isAscii,
+  oneLine,
+  phraseTokens,
+  unstructuredTokens,
+  utf8,
+} from "./encode";
 import type { BuildMimeOptions, BuiltMime, EmailAddress, EmailCreate } from "./types";
 import { BlobNotFoundError, MimeBuildError } from "./types";
 
@@ -123,6 +131,16 @@ export async function buildMime(email: EmailCreate, options: BuildMimeOptions): 
     body = htmlNode;
   } else {
     body = { t: "text", subtype: "plain", text: plain ?? "" };
+  }
+  if (email.calendar) {
+    const { method, content } = email.calendar;
+    texts.push(content);
+    const part: Node = { t: "text", subtype: "calendar", method, text: content };
+    if (body.t === "multi" && body.subtype === "alternative") body.children.push(part);
+    else body = { t: "multi", subtype: "alternative", children: [body, part] };
+    regular.push(
+      attachmentNode({ blobId: "", type: "application/ics", name: "invite.ics" }, utf8(content)),
+    );
   }
   if (regular.length) body = { t: "multi", subtype: "mixed", children: [body, ...regular] };
 

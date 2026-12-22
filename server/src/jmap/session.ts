@@ -1,6 +1,9 @@
+import { MAX_PARTICIPANTS } from "../calendar/normalize";
 import { getSendProvider, maxAttachmentBytes } from "../send";
 import { loadAccountInfos } from "./context";
 import {
+  CAP_CALENDARS,
+  CAP_CALENDARS_PARSE,
   CAP_CORE,
   CAP_MAIL,
   CAP_SUBMISSION,
@@ -59,6 +62,16 @@ export async function buildSession(env: Env, principal: Principal) {
       mayCreateTopLevelMailbox: true,
     },
     [CAP_SUBMISSION]: { maxDelayedSend: 0, submissionExtensions: {} },
+    [CAP_CALENDARS]: {
+      maxCalendarsPerEvent: null,
+      minDateTime: "0001-01-01T00:00:00Z",
+      maxDateTime: "9999-12-31T23:59:59Z",
+      // Series are never expanded here (docs/calendar.md).
+      maxExpandedQueryDuration: "P0D",
+      maxParticipantsPerEvent: MAX_PARTICIPANTS,
+      mayCreateCalendar: true,
+    },
+    [CAP_CALENDARS_PARSE]: {},
   };
 
   const accounts = Object.fromEntries(
@@ -86,9 +99,16 @@ export async function buildSession(env: Env, principal: Principal) {
     },
     [CAP_MAIL]: {},
     [CAP_SUBMISSION]: {},
+    [CAP_CALENDARS]: {},
+    [CAP_CALENDARS_PARSE]: {},
   };
   const primaryAccounts = primary
-    ? { [CAP_MAIL]: primary, [CAP_SUBMISSION]: primary }
+    ? {
+        [CAP_MAIL]: primary,
+        [CAP_SUBMISSION]: primary,
+        [CAP_CALENDARS]: primary,
+        [CAP_CALENDARS_PARSE]: primary,
+      }
     : ({} as Record<string, string>);
 
   return {

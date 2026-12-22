@@ -20,6 +20,8 @@ describe("JMAP session", () => {
     expect(mail.maxSizeAttachmentsPerEmail).toBe(limit);
 
     expect(Object.keys(s.capabilities).toSorted()).toEqual([
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:calendars:parse",
       "urn:ietf:params:jmap:core",
       "urn:ietf:params:jmap:mail",
       "urn:ietf:params:jmap:submission",
@@ -56,6 +58,8 @@ describe("JMAP session", () => {
       submissionExtensions: {},
     });
     expect(s.primaryAccounts).toEqual({
+      "urn:ietf:params:jmap:calendars": "sess-1",
+      "urn:ietf:params:jmap:calendars:parse": "sess-1",
       "urn:ietf:params:jmap:mail": "sess-1",
       "urn:ietf:params:jmap:submission": "sess-1",
     });

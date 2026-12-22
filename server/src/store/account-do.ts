@@ -1,9 +1,10 @@
-import { DurableObject } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "../../drizzle/do/migrations";
 import { newId } from "./blob";
+import { CalendarRpc } from "./calendar-rpc";
+import { seedCalendar } from "./calendar-store";
 import { insertEmail } from "./email-insert";
 import { JmapStore } from "./jmap-store";
 import type {
@@ -31,7 +32,7 @@ import type {
   SubmissionRow,
   ThreadGetResult,
 } from "./jmap-types";
-import { parseNextPending, scheduleParseIfPending } from "./parse-pending";
+import { runNextPending, scheduleParseIfPending } from "./parse-pending";
 import { acceptSubscription, broadcastStateChange, closeSubscriber, errorSubscriber } from "./push";
 import * as schema from "./schema";
 import type { AccountState, AccountStore, IngestInput, IngestResult, MailboxRole } from "./types";
@@ -63,7 +64,7 @@ const SYSTEM_MAILBOXES: { role: MailboxRole; name: string }[] = [
  * Push: clients subscribe with a WebSocket (`/subscribe`, hibernation API) and receive a
  * JMAP StateChange object after every state change. See ./subscribe.ts.
  */
-export class AccountDO extends DurableObject<Env> implements AccountStore {
+export class AccountDO extends CalendarRpc implements AccountStore {
   readonly db: DrizzleSqliteDODatabase<typeof schema>;
   private readonly jmap: JmapStore;
 
@@ -76,7 +77,7 @@ export class AccountDO extends DurableObject<Env> implements AccountStore {
     void ctx.blockConcurrencyWhile(() => this.initStore());
   }
 
-  /** Runs migrations, seeds the system mailboxes, and re-arms a lost parse alarm. */
+  /** Runs migrations, seeds the system mailboxes and the first calendar, and re-arms a lost parse alarm. */
   private async initStore(): Promise<void> {
     await migrate(this.db, migrations);
     this.ctx.storage.transactionSync(() => {
@@ -97,6 +98,7 @@ export class AccountDO extends DurableObject<Env> implements AccountStore {
           )
           .run();
       }
+      seedCalendar(this.calendarSql);
     });
     await this.scheduleParseIfPending();
   }
@@ -142,6 +144,9 @@ export class AccountDO extends DurableObject<Env> implements AccountStore {
       Mailbox: this.stateOf("Mailbox"),
       Thread: this.stateOf("Thread"),
       EmailDelivery: this.stateOf("EmailDelivery"),
+      Calendar: this.stateOf("Calendar"),
+      CalendarEvent: this.stateOf("CalendarEvent"),
+      CalendarEventNotification: this.stateOf("CalendarEventNotification"),
     };
   }
 
@@ -173,10 +178,10 @@ export class AccountDO extends DurableObject<Env> implements AccountStore {
   }
 
   override async alarm(): Promise<void> {
-    await parseNextPending({
+    await runNextPending({
       db: this.db,
       storage: this.ctx.storage,
-      blobs: this.env.BLOBS,
+      env: this.env,
       accountId: () => this.getMeta("accountId"),
       broadcast: () => this.broadcastStateChange(),
     });
@@ -192,7 +197,7 @@ export class AccountDO extends DurableObject<Env> implements AccountStore {
     return this.jmap.states();
   }
 
-  /** RPC: `Foo/changes` for Email, Mailbox, Thread, EmailSubmission or Identity. */
+  /** RPC: `Foo/changes` for every type in the change log. */
   getChanges(type: string, sinceState: string, maxChanges: number): ChangesResult {
     return this.jmap.changes(type, sinceState, maxChanges);
   }

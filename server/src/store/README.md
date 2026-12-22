@@ -4,6 +4,8 @@ Per-account mail store: one SQLite Durable Object (`AccountDO`) per JMAP account
 - `types.ts`: `AccountStore` seam, ingest input, `BodyPart`, state/push types.
 - `blob.ts`: blob id scheme (`M<hex>` raw message, `<blobId>-<partId>` decoded part) and R2 keys.
 - `parse.ts`: postal-mime body parse. `ingest()` writes headers only; `alarm()` parses the body, one message per invocation. Messages too big for the CPU limit end up `failed` (headers stay available).
+- `parse-pending.ts`: what an alarm run does: parse one message, or apply one calendar mail (`itip-pending.ts`) when none is left to parse.
+- `calendar-schema.ts`, `calendar-store/`, `calendar-types.ts`, `calendar-rpc.ts`: calendar tables, SQL, RPC types and the RPC methods `AccountDO` inherits. Triggers are in `drizzle/do/0005_*.sql`. See [docs/calendar.md](../../../docs/calendar.md).
 - `threading.ts`: Message-ID normalization and thread candidates.
 - `subscribe.ts`: `subscribeToAccount()` for the SSE/push layer.
 

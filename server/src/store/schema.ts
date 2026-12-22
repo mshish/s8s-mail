@@ -9,6 +9,8 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { BodyPart, EmailAddress } from "./types";
 
+export * from "./calendar-schema";
+
 /**
  * Account DO schema (per-account SQLite), modelled on JMAP Mail (RFC 8620 + RFC 8621).
  * Comments tag columns that are JMAP properties of the same (camelCase) name.
@@ -151,7 +153,18 @@ export const changeLog = sqliteTable(
   {
     seq: integer("seq").primaryKey({ autoIncrement: true }),
     type: text("type", {
-      enum: ["Email", "Mailbox", "Thread", "EmailDelivery", "EmailSubmission", "Identity"],
+      enum: [
+        "Email",
+        "Mailbox",
+        "Thread",
+        "EmailDelivery",
+        "EmailSubmission",
+        "Identity",
+        "Calendar",
+        "CalendarEvent",
+        "CalendarEventNotification",
+        "ParticipantIdentity",
+      ],
     }).notNull(),
     objectId: text("object_id").notNull(),
     kind: text("kind", { enum: ["created", "updated", "destroyed"] }).notNull(),
