@@ -6,6 +6,7 @@ import { acceptInvite, bootstrapAdmin, userWith } from "../helpers/accounts";
 import { createUser } from "../helpers/admin";
 import {
   authorize,
+  decodePart,
   fetchToken,
   oauthTokens,
   refreshTokens,
@@ -104,6 +105,48 @@ describe("OPAQUE integration boundaries", () => {
       .bind(ana.userId)
       .first<{ n: number }>();
     expect(revoked!.n).toBe(0);
+  });
+});
+
+describe("adding a second account (prompt=select_account)", () => {
+  it("shows the login page while signed in, then issues tokens for the account that signs in", async () => {
+    await resetDb();
+    const admin = await bootstrapAdmin();
+    const ana = await acceptInvite((await createUser(admin)).body.invite.url);
+    const second = await createUser(admin, {
+      name: "Bob",
+      primaryAddress: "bob@example.com",
+      recoveryEmail: "bob.recovery@example.org",
+    });
+    const bob = await acceptInvite(second.body.invite.url);
+    const first = await oauthTokens(ana, JMAP_RESOURCE);
+
+    const { location, verifier } = await authorize(ana, JMAP_RESOURCE, "select_account");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("sig")).toBeTruthy();
+
+    // The browser still sends Ana's session cookie with Bob's sign-in.
+    const proof = await beginLogin("bob@example.com");
+    const completed = await request("/api/auth/opaque/login/finish", {
+      cookie: ana.cookie,
+      json: { ...proof.body, oauth_query: location.search.slice(1) },
+    });
+    expect(completed.body).toMatchObject({ redirect: true });
+    const callback = new URL(completed.body.url);
+    expect(callback.origin + callback.pathname).toBe(REDIRECT);
+    const token = await fetchToken(
+      callback.searchParams.get("code")!,
+      verifier,
+      REDIRECT,
+      JMAP_RESOURCE,
+    );
+    expect(token.status).toBe(200);
+    expect(decodePart(token.body.access_token, 1).sub).toBe(bob.userId);
+
+    // Both accounts stay connected: Ana's own refresh token still works.
+    const refreshed = await refreshTokens(first.body.refresh_token);
+    expect(refreshed.status).toBe(200);
+    expect(decodePart(refreshed.body.access_token, 1).sub).toBe(ana.userId);
   });
 });
 

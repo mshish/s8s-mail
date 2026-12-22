@@ -81,7 +81,7 @@ export function b64url(bytes: Uint8Array): string {
 export const REDIRECT = `${BASE}/webmail/oauth/callback`;
 
 /** Starts an authorization-code + PKCE flow against the Bulwark client; returns the redirect. */
-export async function authorize(session: Session, resource?: string) {
+export async function authorize(session: Session, resource?: string, prompt?: string) {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = b64url(
     new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))),
@@ -95,6 +95,7 @@ export async function authorize(session: Session, resource?: string) {
     code_challenge: challenge,
     code_challenge_method: "S256",
     ...(resource ? { resource } : {}),
+    ...(prompt ? { prompt } : {}),
   });
   const authz = await request(`/api/auth/oauth2/authorize?${q}`, { cookie: session.cookie });
   expect(authz.status).toBe(302);

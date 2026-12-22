@@ -179,6 +179,9 @@ export function makeAuth(env: AuthEnv, database: BetterAuthOptions["database"]) 
       oauthProvider({
         loginPage: "/login",
         consentPage: "/consent",
+        // Webmail's "Add account" asks for `prompt=select_account`. Our login page is the picker: it
+        // shows the form even while someone is signed in, and signing in continues the request.
+        selectAccount: { page: "/login", shouldRedirect: () => false },
         scopes: [...OAUTH_SCOPES],
         allowDynamicClientRegistration: false,
         allowUnauthenticatedClientRegistration: false,
