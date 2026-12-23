@@ -106,11 +106,13 @@ export function afterHooks(env: OpaqueEnv): NonNullable<Hooks["after"]> {
     {
       // Step-up with a passkey: the plugin always creates a new session. When the request already
       // has a session of the same user, stamp THAT session instead, drop the new one before its
-      // token leaves the Worker, and keep the browser's existing cookie.
+      // token leaves the Worker, and keep the browser's existing cookie. A sign-in for an OAuth
+      // client (`oauth_query`) is no step-up: the provider sends the browser back to the client
+      // only when it sees the new session's cookie.
       matcher: at("/passkey/verify-authentication"),
       handler: createAuthMiddleware(async (ctx) => {
         const fresh = ctx.context.newSession;
-        if (!fresh) return;
+        if (!fresh || ctx.body?.oauth_query) return;
         const token = await ctx.getSignedCookie(
           ctx.context.authCookies.sessionToken.name,
           ctx.context.secret,

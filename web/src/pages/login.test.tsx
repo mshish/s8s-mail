@@ -258,6 +258,18 @@ describe("LoginPage", () => {
     });
   });
 
+  it("asks for a second account while signed in (webmail's Add account)", async () => {
+    mockAuth.signInAs();
+    renderApp(`/login?${SIGNED_QUERY.replaceAll("prompt=login", "prompt=select_account")}`);
+    await userEvent.type(screen.getByLabelText(t("login.emailLabel")), "bob@example.com");
+    await userEvent.type(screen.getByLabelText(t("login.passwordLabel")), "my-password");
+    await userEvent.click(screen.getByRole("button", { name: t("login.submit") }));
+    expect(mockAuth.client.signIn.opaque).toHaveBeenCalledWith({
+      email: "bob@example.com",
+      password: "my-password",
+    });
+  });
+
   it("redirects away when already signed in", async () => {
     mockAuth.signInAs();
     renderApp("/login?next=/account/sessions");

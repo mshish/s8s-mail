@@ -1,11 +1,12 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuth } from "../../src/auth";
-import { request, resetDb, type Session } from "../helpers";
-import { acceptInvite, bootstrapAdmin, userWith } from "../helpers/accounts";
+import { cookieFrom, request, resetDb, type Json, type Session } from "../helpers";
+import { acceptInvite, bootstrapAdmin, userWith, type TestUser } from "../helpers/accounts";
 import { createUser } from "../helpers/admin";
 import {
   authorize,
+  decodePart,
   fetchToken,
   oauthTokens,
   refreshTokens,
@@ -104,6 +105,102 @@ describe("OPAQUE integration boundaries", () => {
       .bind(ana.userId)
       .first<{ n: number }>();
     expect(revoked!.n).toBe(0);
+  });
+});
+
+describe("adding a second account (prompt=select_account)", () => {
+  it("shows the login page while signed in, then issues tokens for the account that signs in", async () => {
+    await resetDb();
+    const admin = await bootstrapAdmin();
+    const ana = await acceptInvite((await createUser(admin)).body.invite.url);
+    const second = await createUser(admin, {
+      name: "Bob",
+      primaryAddress: "bob@example.com",
+      recoveryEmail: "bob.recovery@example.org",
+    });
+    const bob = await acceptInvite(second.body.invite.url);
+    const first = await oauthTokens(ana, JMAP_RESOURCE);
+
+    const { location, verifier } = await authorize(ana, JMAP_RESOURCE, "select_account");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("sig")).toBeTruthy();
+
+    // The browser still sends Ana's session cookie with Bob's sign-in.
+    const proof = await beginLogin("bob@example.com");
+    const completed = await request("/api/auth/opaque/login/finish", {
+      cookie: ana.cookie,
+      json: { ...proof.body, oauth_query: location.search.slice(1) },
+    });
+    expect(completed.body).toMatchObject({ redirect: true });
+    const callback = new URL(completed.body.url);
+    expect(callback.origin + callback.pathname).toBe(REDIRECT);
+    const token = await fetchToken(
+      callback.searchParams.get("code")!,
+      verifier,
+      REDIRECT,
+      JMAP_RESOURCE,
+    );
+    expect(token.status).toBe(200);
+    expect(decodePart(token.body.access_token, 1).sub).toBe(bob.userId);
+
+    // Both accounts stay connected: Ana's own refresh token still works.
+    const refreshed = await refreshTokens(first.body.refresh_token);
+    expect(refreshed.status).toBe(200);
+    expect(decodePart(refreshed.body.access_token, 1).sub).toBe(ana.userId);
+  });
+});
+
+describe("adding an account that has a passkey", () => {
+  /** Starts "Add account" with this session cookie; returns the signed query of the login page. */
+  async function startAdding(session: Session) {
+    const { location, verifier } = await authorize(session, JMAP_RESOURCE, "select_account");
+    expect(location.pathname).toBe("/login");
+    return { oauth_query: location.search.slice(1), verifier };
+  }
+
+  /** The sign-in answered with the way back to the webmail, and its code is for this user. */
+  async function expectAdded(reply: { body: Json }, verifier: string, userId: string) {
+    expect(reply.body).toMatchObject({ redirect: true });
+    const callback = new URL(reply.body.url);
+    expect(callback.origin + callback.pathname).toBe(REDIRECT);
+    const code = callback.searchParams.get("code")!;
+    const token = await fetchToken(code, verifier, REDIRECT, JMAP_RESOURCE);
+    expect(token.status).toBe(200);
+    expect(decodePart(token.body.access_token, 1).sub).toBe(userId);
+  }
+
+  let admin: Session;
+  let bob: TestUser;
+  beforeEach(async () => {
+    await resetDb();
+    admin = await bootstrapAdmin();
+    bob = await userWith(admin, "both", "bob");
+  });
+
+  it("returns to the webmail when someone else is signed in here", async () => {
+    const { oauth_query, verifier } = await startAdding(admin);
+    const reply = await bob.passkey!.authenticate(admin.cookie, { oauth_query });
+    await expectAdded(reply, verifier, bob.userId);
+  });
+
+  // Accepting an invite signs the browser in here, while the webmail still shows the first account.
+  it("returns to the webmail when that account is already signed in here", async () => {
+    const { oauth_query, verifier } = await startAdding(bob.session);
+    const reply = await bob.passkey!.authenticate(bob.session.cookie, { oauth_query });
+    await expectAdded(reply, verifier, bob.userId);
+  });
+
+  it("does so after the password too", async () => {
+    const { oauth_query, verifier } = await startAdding(bob.session);
+    const proof = await beginLogin(bob.email);
+    const first = await request("/api/auth/opaque/login/finish", {
+      cookie: bob.session.cookie,
+      json: { ...proof.body, oauth_query },
+    });
+    expect(first.body).toEqual({ passkeyRequired: true, redirect: false });
+    const cookies = [bob.session.cookie, cookieFrom(first.headers)].join("; ");
+    const reply = await bob.passkey!.authenticate(cookies, { oauth_query });
+    await expectAdded(reply, verifier, bob.userId);
   });
 });
 

@@ -29,8 +29,8 @@ export function safeNextPath(
 /**
  * Rebuild the plain authorization request (client_id, redirect_uri, scope, ...) out of a
  * signed query, for resuming the flow after a sign-in that cannot carry the signed query
- * (a magic link opened from an email). `prompt=login` and `max_age` are dropped because
- * the user has just authenticated.
+ * (a magic link opened from an email). `prompt=login`, `prompt=select_account` and
+ * `max_age` are dropped because the user has just authenticated.
  */
 export function oauthResumeUrl(search: string): string {
   const source = new URLSearchParams(search);
@@ -39,7 +39,7 @@ export function oauthResumeUrl(search: string): string {
     if (SIGNED_ONLY_PARAMS.includes(key)) continue;
     if (key === "max_age") continue;
     if (key === "prompt") {
-      const rest = value.split(/\s+/).filter((p) => p && p !== "login");
+      const rest = value.split(/\s+/).filter((p) => p && p !== "login" && p !== "select_account");
       if (rest.length) params.set("prompt", rest.join(" "));
       continue;
     }

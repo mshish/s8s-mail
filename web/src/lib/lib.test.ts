@@ -27,7 +27,7 @@ describe("navigation helpers", () => {
   it("recognises a signed OAuth query and rebuilds the authorize URL", () => {
     configureApiBase("https://mail.example.com");
     const search =
-      "?client_id=c1&scope=openid&prompt=login+consent&max_age=0&exp=1&ba_iat=2&ba_param=client_id&sig=zz";
+      "?client_id=c1&scope=openid&prompt=login+select_account+consent&max_age=0&exp=1&ba_iat=2&ba_param=client_id&sig=zz";
     expect(hasSignedOAuthQuery(search)).toBe(true);
     expect(hasSignedOAuthQuery("?client_id=c1")).toBe(false);
     const url = new URL(oauthResumeUrl(search));
