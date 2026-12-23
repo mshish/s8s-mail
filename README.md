@@ -97,7 +97,7 @@ Database and config scripts, also run from the root:
 
 Local D1, DO and R2 data live in `.wrangler/state` for both `pnpm dev` and `pnpm preview`. The build also copies the secrets from `.dev.vars` to `dist/.dev.vars` (mode 0600) for `vite preview`; `wrangler deploy` does not upload it.
 
-The webmail download is cached in `node_modules/.cache/s8s-webmail`, and `pnpm webmail` only re-extracts it when the pinned version changes. `WEBMAIL_ZIP=/path/to.zip` uses a local Lite build instead, and `WEBMAIL_SKIP=1` removes it (`/webmail/` then serves a 404). To update it, change `version` and `sha256` in `web/webmail.json` (the `.sha256` file next to the release zip).
+The webmail download is cached in `node_modules/.cache/s8s-webmail`, and `pnpm webmail` only re-extracts it when the pinned version changes. `WEBMAIL_ZIP=/path/to.zip` uses a local Lite build instead, and `WEBMAIL_SKIP=1` removes it (`/webmail/` then serves a 404). To update it, change `version` and `sha256` in `web/webmail.json` (the `.sha256` file next to the release zip). `web/scripts/webmail-fixes.mjs` patches the unpacked files with fixes that the release does not have yet (their source is in `web/patches/`), and stops the build when a new version no longer matches: drop a fix once the release has it.
 
 `wrangler.jsonc` holds placeholder resource ids. For a real deployment see [docs/deploy.md](docs/deploy.md).
 
