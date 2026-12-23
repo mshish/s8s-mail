@@ -4,21 +4,24 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
+import { applyFixes, fixesId } from "./webmail-fixes.mjs";
 
 // Puts the webmail (Bulwark Lite from our fork, built for the /webmail base path) into Vite's
 // public dir as public/webmail/ (+ public/_headers), so `vite dev` serves it and `vite build`
 // copies it into dist/. The zip is downloaded from the fork's release pinned in webmail.json,
-// verified, and never committed (Bulwark is AGPL; both outputs are gitignored).
+// verified, patched (webmail-fixes.mjs), and never committed (Bulwark is AGPL; both outputs are
+// gitignored).
 //
-//   WEBMAIL_ZIP=/path/to.zip  use a local build instead (no checksum check)
+//   WEBMAIL_ZIP=/path/to.zip  use a local build instead (no checksum check, no fixes)
 //   WEBMAIL_SKIP=1            skip the webmail; /webmail/ then serves its 404
 const RELEASES = "https://github.com/wtarit/s8s-mail-webmail/releases/download";
 const pin = JSON.parse(await readFile(new URL("../webmail.json", import.meta.url), "utf8"));
 const publicDir = new URL("../public/", import.meta.url);
 const output = new URL("webmail/", publicDir);
 const cache = new URL(`../../node_modules/.cache/s8s-webmail/${pin.version}.zip`, import.meta.url);
-// The checksum of the zip last extracted, so `pnpm dev` does not rewrite 2000 files each start.
+// The checksum of the zip last extracted and its fixes, so `pnpm dev` does not rewrite 2000 files each start.
 const stamp = new URL("../../node_modules/.cache/s8s-webmail/extracted", import.meta.url);
+const wanted = `${pin.sha256} ${fixesId}`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 // Served by the Worker (config.json) or by the Worker's routing (_redirects), or not needed.
@@ -48,7 +51,7 @@ async function upToDate() {
     readFile(stamp, "utf8").catch(() => ""),
     readFile(new URL("index.html", output)).catch(() => null),
   ]);
-  return extracted === pin.sha256 && index !== null;
+  return extracted === wanted && index !== null;
 }
 
 if (process.env.WEBMAIL_SKIP) {
@@ -59,9 +62,10 @@ if (process.env.WEBMAIL_SKIP) {
   console.info(`webmail: ${pin.version} already in public/webmail/`);
 } else {
   await rm(stamp, { force: true });
-  const files = unzipSync(await zipBytes(), {
+  const zipped = unzipSync(await zipBytes(), {
     filter: (file) => !file.name.endsWith("/") && !SKIP.test(file.name),
   });
+  const files = process.env.WEBMAIL_ZIP ? zipped : applyFixes(zipped);
   await rm(output, { recursive: true, force: true });
   let headers = "";
   for (const [name, bytes] of Object.entries(files)) {
@@ -76,6 +80,6 @@ if (process.env.WEBMAIL_SKIP) {
   }
   assert.ok(files["index.html"] && headers, "webmail: not a Lite static build");
   await writeFile(new URL("_headers", publicDir), headers);
-  if (!process.env.WEBMAIL_ZIP) await writeFile(stamp, pin.sha256);
+  if (!process.env.WEBMAIL_ZIP) await writeFile(stamp, wanted);
   console.info(`webmail: ${Object.keys(files).length} files in public/webmail/`);
 }

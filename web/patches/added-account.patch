@@ -1,0 +1,37 @@
+diff --git a/stores/auth-store.ts b/stores/auth-store.ts
+index 2bd00257..4b1827cb 100644
+--- a/stores/auth-store.ts
++++ b/stores/auth-store.ts
+@@ -1802,7 +1802,8 @@ export const useAuthStore = create<AuthState>()(
+           await client.connect();
+ 
+           const jmapUsername = client.getUsername();
+-          const { identities, primaryIdentity } = loadIdentities(await client.getIdentities(), jmapUsername);
++          const rawIdentities = await client.getIdentities();
++          const { identities, primaryIdentity } = loadIdentities(rawIdentities, jmapUsername);
+           // For OAuth/OIDC, the JMAP session account name may be the
+           // preferred_username claim rather than the real email address.
+           // Prefer the email from the primary identity when available.
+@@ -1811,18 +1812,18 @@ export const useAuthStore = create<AuthState>()(
+             nameLiteRefreshToken(slot, username);
+             unnamedLiteSlot = null;
+           }
+-          initializeFeatureStores(client);
+ 
+           // Register in account store
+           const accountId = generateAccountId(username, serverUrl);
+ 
+-          // Snapshot current account if switching away and clear stores so
+-          // the new account starts with a clean email/contact/calendar state.
++          // This page was just loaded, so there is nothing of the previous account to
++          // snapshot. Clear first, then load the new account into the empty stores.
+           const prevAccountId = get().activeAccountId;
+           if (prevAccountId && prevAccountId !== accountId) {
+-            snapshotAccount(prevAccountId);
+             clearAllStores();
++            loadIdentities(rawIdentities, jmapUsername);
+           }
++          initializeFeatureStores(client);
+ 
+           clients.set(accountId, client);
+           bindClientStatusHandlers(client, set, get, accountId);
