@@ -3,7 +3,6 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "../../drizzle/do/migrations";
 import { newId } from "./blob";
-import { CalendarRpc } from "./calendar-rpc";
 import { seedCalendar } from "./calendar-store";
 import { insertEmail } from "./email-insert";
 import { JmapStore } from "./jmap-store";
@@ -34,6 +33,7 @@ import type {
 } from "./jmap-types";
 import { runNextPending, scheduleParseIfPending } from "./parse-pending";
 import { acceptSubscription, broadcastStateChange, closeSubscriber, errorSubscriber } from "./push";
+import { PushRpc } from "./push-rpc";
 import * as schema from "./schema";
 import type { AccountState, AccountStore, IngestInput, IngestResult, MailboxRole } from "./types";
 
@@ -62,9 +62,10 @@ const SYSTEM_MAILBOXES: { role: MailboxRole; name: string }[] = [
  * experiment, not a bug.
  *
  * Push: clients subscribe with a WebSocket (`/subscribe`, hibernation API) and receive a
- * JMAP StateChange object after every state change. See ./subscribe.ts.
+ * JMAP StateChange object after every state change. See ./subscribe.ts. Clients that cannot
+ * stay connected register a PushSubscription, which the alarm POSTs to. See ./push-send.ts.
  */
-export class AccountDO extends CalendarRpc implements AccountStore {
+export class AccountDO extends PushRpc implements AccountStore {
   readonly db: DrizzleSqliteDODatabase<typeof schema>;
   private readonly jmap: JmapStore;
 
@@ -77,7 +78,7 @@ export class AccountDO extends CalendarRpc implements AccountStore {
     void ctx.blockConcurrencyWhile(() => this.initStore());
   }
 
-  /** Runs migrations, seeds the system mailboxes and the first calendar, and re-arms a lost parse alarm. */
+  /** Runs migrations, seeds the system mailboxes and the first calendar, and re-arms a lost alarm. */
   private async initStore(): Promise<void> {
     await migrate(this.db, migrations);
     this.ctx.storage.transactionSync(() => {
@@ -101,6 +102,7 @@ export class AccountDO extends CalendarRpc implements AccountStore {
       seedCalendar(this.calendarSql);
     });
     await this.scheduleParseIfPending();
+    await this.schedulePush();
   }
 
   // ---------------------------------------------------------------------------------
@@ -161,16 +163,18 @@ export class AccountDO extends CalendarRpc implements AccountStore {
    */
   async ingest(input: IngestInput): Promise<IngestResult> {
     this.init(input.accountId);
-    const result = this.ctx.storage.transactionSync(() =>
-      insertEmail(this.db, input, { role: input.mailboxRole }),
-    );
+    const result = this.ctx.storage.transactionSync(() => {
+      const r = insertEmail(this.db, input, { role: input.mailboxRole });
+      if (r.created) this.queuePushEmail(r.emailId);
+      return r;
+    });
     await this.scheduleParseIfPending();
     if (result.created) this.broadcastStateChange();
     return { emailId: result.emailId, threadId: result.threadId };
   }
 
   // ---------------------------------------------------------------------------------
-  // Deferred body parsing (see ./parse-pending.ts)
+  // Deferred body parsing and push (see ./parse-pending.ts)
   // ---------------------------------------------------------------------------------
 
   private scheduleParseIfPending(delayMs = 0): Promise<void> {
@@ -183,8 +187,10 @@ export class AccountDO extends CalendarRpc implements AccountStore {
       storage: this.ctx.storage,
       env: this.env,
       accountId: () => this.getMeta("accountId"),
+      state: () => this.getState(),
       broadcast: () => this.broadcastStateChange(),
     });
+    await this.schedulePush();
   }
 
   // ---------------------------------------------------------------------------------
@@ -375,10 +381,12 @@ export class AccountDO extends CalendarRpc implements AccountStore {
   }
 
   /**
-   * Sends the current JMAP StateChange to every connected subscriber. Called after ingest
-   * and after a parse; the JMAP write paths added later must call it after committing.
+   * Sends the current JMAP StateChange to every connected subscriber, and schedules it for the
+   * push subscriptions. Called after ingest and after a parse; every JMAP write path must call
+   * it after committing.
    */
   broadcastStateChange(): void {
+    this.notePushChange();
     broadcastStateChange(this.ctx, this.getMeta("accountId"), () => this.getState());
   }
 }

@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { getDb, schema, type Db } from "../db";
 import { errorFields } from "../log";
 import { AUTH_BASE_PATH, jmapResourceIdentifier, publicOrigin } from "./config";
+import { appPasswordCredential, sessionCredential } from "./credential";
 import { runInBackground } from "./request-context";
 import type { AppEnv, Principal } from "./types";
 
@@ -41,13 +42,17 @@ async function loadUser(db: Db, userId: string): Promise<UserRow | undefined> {
     .get();
 }
 
-async function buildPrincipal(db: Db, user: UserRow): Promise<Principal> {
+async function buildPrincipal(
+  db: Db,
+  user: UserRow,
+  credential: string | null,
+): Promise<Principal> {
   // TODO(shared-mailboxes): also include accounts granted to this user.
   const rows = await db
     .select({ id: schema.mailAccount.id })
     .from(schema.mailAccount)
     .where(eq(schema.mailAccount.ownerUserId, user.id));
-  return { userId: user.id, email: user.email, accountIds: rows.map((r) => r.id) };
+  return { userId: user.id, email: user.email, accountIds: rows.map((r) => r.id), credential };
 }
 
 /** True when the OAuth client exists, is enabled and is first-party (consent skipped). */
@@ -157,7 +162,11 @@ async function isTrustedClientCached(db: Db, clientId: string): Promise<boolean>
 }
 
 /** JWT access token (issued when a client requests `resource=<origin>/jmap`). */
-async function userIdFromJwt(env: Env, db: Db, token: string): Promise<string | null> {
+async function verifyJwt(
+  env: Env,
+  db: Db,
+  token: string,
+): Promise<{ userId: string; credential: string | null } | null> {
   const origin = publicOrigin(env);
   const { jwtVerify, decodeProtectedHeader } = await import("jose");
   let kid: string | undefined;
@@ -182,6 +191,7 @@ async function userIdFromJwt(env: Env, db: Db, token: string): Promise<string | 
   }
   const clientId = typeof payload.azp === "string" ? payload.azp : undefined;
   if (!payload.sub || !clientId || !(await isTrustedClientCached(db, clientId))) return null;
+  let credential: string | null = null;
   if (typeof payload.sid === "string") {
     const session = await db
       .select({ expiresAt: schema.session.expiresAt })
@@ -189,8 +199,9 @@ async function userIdFromJwt(env: Env, db: Db, token: string): Promise<string | 
       .where(eq(schema.session.id, payload.sid))
       .get();
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
+    credential = sessionCredential(payload.sid);
   }
-  return payload.sub;
+  return { userId: payload.sub, credential };
 }
 
 /**
@@ -200,11 +211,11 @@ async function userIdFromJwt(env: Env, db: Db, token: string): Promise<string | 
  */
 async function authenticateBearer(env: Env, db: Db, token: string): Promise<Principal | null> {
   if (token.split(".").length !== 3) return null;
-  const userId = await userIdFromJwt(env, db, token);
-  if (!userId) return null;
-  const user = await loadUser(db, userId);
+  const verified = await verifyJwt(env, db, token);
+  if (!verified) return null;
+  const user = await loadUser(db, verified.userId);
   if (!user || isBanned(user)) return null;
-  return buildPrincipal(db, user);
+  return buildPrincipal(db, user, verified.credential);
 }
 
 /** Basic: username = login email, password = an app password (api-key, SHA-256 lookup). */
@@ -252,7 +263,7 @@ async function authenticateBasic(db: Db, encoded: string): Promise<Principal | n
         .where(eq(schema.apikey.id, key.id)),
     );
   }
-  return buildPrincipal(db, user);
+  return buildPrincipal(db, user, appPasswordCredential(key.id));
 }
 
 /**

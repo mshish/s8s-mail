@@ -13,6 +13,9 @@ const TABLES = [
   "calendar_notification",
   "itip_seen",
   "itip_pending",
+  // Added after the calendars, so an account of that time does not have them either.
+  "push_email",
+  "push_subscription",
 ];
 
 it("adds calendars to an account that already holds mail and leaves the mail alone", async () => {
@@ -31,7 +34,7 @@ it("adds calendars to an account that already holds mail and leaves the mail alo
     sql.exec("DELETE FROM meta WHERE key = 'calendarSeeded'");
     sql.exec("DELETE FROM change_log WHERE type LIKE 'Calendar%'");
     sql.exec(
-      "DELETE FROM __drizzle_migrations WHERE rowid IN (SELECT rowid FROM __drizzle_migrations ORDER BY rowid DESC LIMIT 2)",
+      "DELETE FROM __drizzle_migrations WHERE rowid IN (SELECT rowid FROM __drizzle_migrations ORDER BY rowid DESC LIMIT 3)",
     );
     await (instance as unknown as { initStore(): Promise<void> }).initStore();
   });

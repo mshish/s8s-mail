@@ -12,6 +12,7 @@ import { emailSetMethods } from "./email-set";
 import { identityMethods } from "./identity";
 import { mailboxMethods } from "./mailbox";
 import { participantIdentityMethods } from "./participant-identity";
+import { pushSubscriptionMethods } from "./push-subscription";
 import { submissionMethods } from "./submission";
 import { threadMethods } from "./thread";
 
@@ -32,4 +33,5 @@ export const methods: Record<string, MethodDef> = {
   ...calendarEventParseMethods,
   ...calendarNotificationMethods,
   ...participantIdentityMethods,
+  ...pushSubscriptionMethods,
 };

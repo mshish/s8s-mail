@@ -10,6 +10,7 @@ import {
 import type { BodyPart, EmailAddress } from "./types";
 
 export * from "./calendar-schema";
+export * from "./push-schema";
 
 /**
  * Account DO schema (per-account SQLite), modelled on JMAP Mail (RFC 8620 + RFC 8621).
