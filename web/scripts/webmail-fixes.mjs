@@ -23,6 +23,23 @@ export const FIXES = [
       ],
     ],
   },
+  // web/patches/browser-push.patch, this entry and the next. Bulwark leaves push out of its static
+  // build, because its service worker asks a Node route for the sender and subject. Without that
+  // route it shows a plain "New mail", which is what we want: register the worker, and let the
+  // settings offer push.
+  {
+    file: "_next/static/chunks/297pp-6ny1b7l.js",
+    edits: [["(n.A||navigator.serviceWorker.register(", "(navigator.serviceWorker.register("]],
+  },
+  {
+    file: "_next/static/chunks/3mt5r-lsp0810.js",
+    edits: [
+      ['return!n.A&&"serviceWorker"in navigator', 'return"serviceWorker"in navigator'],
+      // Our server sends an EmailPush for each new message, whatever `types` says. Asking for
+      // EmailDelivery too would announce every message twice, junk included.
+      ['p=["EmailDelivery"],', "p=[],"],
+    ],
+  },
 ];
 
 /** Changes with the fixes, so an already extracted webmail is redone when they change. */

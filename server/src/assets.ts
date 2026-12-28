@@ -42,6 +42,10 @@ export async function serveAssetMiss(req: Request, env: AssetsEnv): Promise<Resp
   if (url.pathname === "/webmail/config.json") {
     return Response.json(webmailConfig(env), { headers: { "cache-control": "no-cache" } });
   }
+  // Bulwark's service worker takes the icon of its notifications from this route of its own server.
+  if (url.pathname === "/webmail/api/pwa-icon/192") {
+    return assets.fetch(new URL("/webmail/icon-192x192.png", url));
+  }
   if (!url.pathname.startsWith("/webmail/")) return assets.fetch(new URL("/", url));
   const deepLink = DEEP_LINK.exec(url.pathname);
   if (deepLink) {

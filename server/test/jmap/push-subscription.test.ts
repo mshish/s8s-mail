@@ -2,12 +2,14 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, resp, testApp, USING } from "../helpers/jmap";
 import {
+  anotherCredential,
   fakePushService,
   notJunk,
   PUSH_URL,
   pushGet,
   pushSet,
   setupPushAccount,
+  subscribe,
 } from "../helpers/push";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -144,6 +146,23 @@ describe("PushSubscription", () => {
     const none = testApp({ ...principal, credential: null });
     const refused = await call(none, [["PushSubscription/set", { create: { k: device } }, "s"]]);
     expect(resp(refused)).toMatchObject({ name: "error", args: { type: "forbidden" } });
+  });
+
+  it("replaces the subscription of an earlier sign-in once the same address is verified", async () => {
+    const service = fakePushService();
+    const { app, principal, accountId } = await setupPushAccount("ps-10", ["ps10@example.com"]);
+    const old = await subscribe(app, accountId, service);
+    const elsewhere = `${PUSH_URL}-2`;
+    const phone = await anotherCredential(principal, "phone");
+    await subscribe(phone, accountId, service, { url: elsewhere });
+    const again = await anotherCredential(principal, "again");
+    // Knowing the address is not enough: the push that carries the code has to arrive there.
+    const { id } = (await pushSet(again, { create: { k: device } })).created.k;
+    await pushSet(again, { update: { [id]: { verificationCode: "guess" } } });
+    expect(await pushGet(app)).toMatchObject([{ id: old }]);
+    await subscribe(again, accountId, service);
+    expect(await pushGet(app)).toEqual([]);
+    expect(await pushGet(phone)).toHaveLength(1);
   });
 
   it("allows 20 subscriptions per account", async () => {
