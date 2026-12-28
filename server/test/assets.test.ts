@@ -20,7 +20,7 @@ function fakeAssets(files: string[]) {
   return { assetsEnv: { ...env, ASSETS }, fetched };
 }
 
-const FILES = ["/webmail/en/mail/", "/webmail/404.html"];
+const FILES = ["/webmail/en/mail/", "/webmail/404.html", "/webmail/icon-192x192.png"];
 
 async function miss(path: string) {
   const { assetsEnv, fetched } = fakeAssets(FILES);
@@ -46,6 +46,13 @@ describe("asset misses", () => {
     expect(await miss("/webmail/en/mail/inbox/abc")).toMatchObject({
       status: 200,
       body: "file /webmail/en/mail/",
+    });
+  });
+
+  it("gives the webmail's notifications their icon", async () => {
+    expect(await miss("/webmail/api/pwa-icon/192")).toMatchObject({
+      status: 200,
+      body: "file /webmail/icon-192x192.png",
     });
   });
 

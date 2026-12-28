@@ -1,0 +1,62 @@
+diff --git a/components/service-worker-registration.tsx b/components/service-worker-registration.tsx
+index e5660c24..a16e2b72 100644
+--- a/components/service-worker-registration.tsx
++++ b/components/service-worker-registration.tsx
+@@ -1,7 +1,6 @@
+ "use client";
+ 
+ import { useEffect } from "react";
+-import { IS_LITE } from "@/lib/lite";
+ 
+ const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/+$/, "");
+ 
+@@ -10,12 +9,8 @@ export function ServiceWorkerRegistration() {
+     if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+       return;
+     }
+-    // sw.js enriches push notifications through /api/push/preview and serves
+-    // icons from /api/pwa-icon; neither exists in the static build. Push stays
+-    // off in Lite v1, so the worker is not registered at all.
+-    if (IS_LITE) {
+-      return;
+-    }
++    // sw.js asks /api/push/preview for the sender and subject. The s8s-mail
++    // server has no such route, and sw.js then shows a plain "New mail".
+ 
+     if (process.env.NODE_ENV !== "production") {
+       // In development, unregister any previously installed service worker
+diff --git a/lib/web-push.ts b/lib/web-push.ts
+index 5b2471eb..b8a0caa2 100644
+--- a/lib/web-push.ts
++++ b/lib/web-push.ts
+@@ -7,7 +7,6 @@
+ import type { IJMAPClient } from '@/lib/jmap/client-interface';
+ import type { EmailPushConfig, Mailbox } from '@/lib/jmap/types';
+ import { DEFAULT_RELAY_BASE_URL } from '@/lib/push-relays';
+-import { IS_LITE } from '@/lib/lite';
+ import {
+   EMPTY_NOTIFICATION_MUTES,
+   isAccountMuted,
+@@ -49,7 +48,11 @@ const SUBSCRIPTION_REFRESH_THRESHOLD_DAYS = 7;
+ // deleting) and `Mailbox` fires for mailbox edits - both produced spurious
+ // system notifications, so we keep them out of the push subscription.
+ // In-app sync uses a separate StateChange channel and is unaffected.
+-const PUSH_TYPES = ['EmailDelivery'] as const;
++//
++// s8s-mail: none at all. Its server always takes the emailPush filter below and sends an
++// EmailPush for each match, whatever the types say (draft-ietf-jmap-emailpush section 5).
++// With EmailDelivery here as well, every message would arrive twice, junk included.
++const PUSH_TYPES = [] as const;
+ 
+ // draft-ietf-jmap-emailpush (Stalwart >= 0.16.16). `EmailDelivery` alone
+ // still fires for every ingested message - including spam the server files
+@@ -328,9 +331,6 @@ export class WebPushUnsupportedError extends Error {
+ 
+ export function isWebPushSupported(): boolean {
+   if (typeof window === 'undefined') return false;
+-  // No service worker is registered in the static Lite build (see
+-  // components/service-worker-registration.tsx), so push cannot be enabled.
+-  if (IS_LITE) return false;
+   return (
+     'serviceWorker' in navigator &&
+     'PushManager' in window &&

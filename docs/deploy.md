@@ -47,7 +47,7 @@ pnpm wrangler secret put SES_ACCESS_KEY_ID -c wrangler.local.jsonc
 pnpm wrangler secret put SES_SECRET_ACCESS_KEY -c wrangler.local.jsonc
 ```
 
-Phone apps get new mail while they are closed only if `PUSH_HOSTS` names their push service; it is empty by default. See [push.md](push.md).
+Phone apps and the webmail announce new mail while they are closed only if `PUSH_HOSTS` names their push service; it is empty by default. See [push.md](push.md).
 
 `OPAQUE_SERVER_SETUP` is the OPAQUE server key (see `server/src/auth/README.md`). Every password depends on it, so create it once and keep a copy: if it is lost or changed, all passwords stop working. This writes it to the gitignored `.dev.vars.deploy` and uploads it without printing it:
 

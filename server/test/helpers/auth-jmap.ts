@@ -113,31 +113,34 @@ export async function oauthTokens(session: Session, resource?: string) {
   return fetchToken(code, verifier, REDIRECT, resource);
 }
 
-export async function fetchToken(
-  code: string,
-  verifier: string,
-  redirect: string,
-  resource?: string,
-) {
+/** A form POST to an OAuth endpoint, as the Bulwark client sends it. */
+export async function oauthPost(path: "token" | "revoke", params: Record<string, string>) {
   const res = await exports.default.fetch(
-    new Request("http://localhost:8787/api/auth/oauth2/token", {
+    new Request(`http://localhost:8787/api/auth/oauth2/${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin: BASE,
       },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirect,
-        client_id: "bulwark-lite",
-        code_verifier: verifier,
-        ...(resource ? { resource } : {}),
-      }),
+      body: new URLSearchParams({ client_id: "bulwark-lite", ...params }),
     }),
   );
-  return { status: res.status, body: (await res.json()) as Json, headers: res.headers };
+  const text = await res.text();
+  return {
+    status: res.status,
+    body: (text ? JSON.parse(text) : null) as Json,
+    headers: res.headers,
+  };
 }
+
+export const fetchToken = (code: string, verifier: string, redirect: string, resource?: string) =>
+  oauthPost("token", {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirect,
+    code_verifier: verifier,
+    ...(resource ? { resource } : {}),
+  });
 
 /** Refresh-token grant, deliberately without a `resource` parameter. */
 export async function refreshTokens(refreshToken: string) {

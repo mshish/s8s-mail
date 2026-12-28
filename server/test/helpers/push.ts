@@ -1,11 +1,12 @@
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { expect, vi } from "vitest";
+import type { Principal } from "../../src/jmap/types";
 import { StoreSql } from "../../src/store/jmap-store/sql";
 import { pushHosts } from "../../src/store/push-hosts";
 import { nextPushAt } from "../../src/store/push-send";
 import { accountStub } from "../../src/store/subscribe";
-import { call, resp, setupAccount, type TestApp } from "./jmap";
+import { call, resp, setupAccount, testApp, type TestApp } from "./jmap";
 
 export const USING_PUSH = [
   "urn:ietf:params:jmap:core",
@@ -32,6 +33,17 @@ export async function setupPushAccount(accountId: string, addresses: string[]) {
     ).bind(`test-${accountId}`, userId, `hash-${accountId}`, now, now),
   ]);
   return account;
+}
+
+/** Another app password (`key:<id>`) of the same user. */
+export async function anotherCredential(principal: Principal, id: string): Promise<TestApp> {
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO apikey (id, config_id, reference_id, key, enabled, created_at, updated_at) VALUES (?, 'default', ?, ?, 1, ?, ?)",
+  )
+    .bind(id, principal.userId, `hash-${id}`, now, now)
+    .run();
+  return testApp({ ...principal, credential: `key:${id}` });
 }
 
 type Pushed = { url: string; headers: Headers; body: Record<string, unknown> };

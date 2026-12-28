@@ -9,7 +9,7 @@ I want a low (or ideally no) maintenance email server that has $0 running cost. 
 **Mail**
 - Receives mail through Cloudflare Email Routing (Worker `email()` handler).
 - Mailboxes are served over **JMAP only** (RFC 8620 core, RFC 8621 mail). No CardDAV/CalDAV.
-- Phone apps get new mail while they are closed, through JMAP push subscriptions. Off by default; see [docs/push.md](docs/push.md).
+- Phone apps, and the webmail in a browser, announce new mail while they are closed, through JMAP push subscriptions. Off by default; see [docs/push.md](docs/push.md).
 - Outbound goes through a pluggable provider. Ships Mailgun and Amazon SES (HTTP APIs), chosen per deployment or per From domain (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
 
 **Calendar**

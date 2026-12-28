@@ -3,7 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { getDb, schema, type Db } from "../db";
 import { errorFields } from "../log";
 import { AUTH_BASE_PATH, jmapResourceIdentifier, publicOrigin } from "./config";
-import { appPasswordCredential, sessionCredential } from "./credential";
+import { appPasswordCredential, oauthCredential } from "./credential";
 import { runInBackground } from "./request-context";
 import type { AppEnv, Principal } from "./types";
 
@@ -199,7 +199,7 @@ async function verifyJwt(
       .where(eq(schema.session.id, payload.sid))
       .get();
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
-    credential = sessionCredential(payload.sid);
+    credential = oauthCredential(payload.sid, clientId);
   }
   return { userId: payload.sub, credential };
 }

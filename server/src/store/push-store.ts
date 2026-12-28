@@ -85,6 +85,15 @@ function updateOne(
   if (u.emailPush === null) {
     sql.run("DELETE FROM push_email WHERE subscription_id = ?", row.id as string);
   }
+  if (u.verificationCode !== undefined) {
+    // The same app at the same address after a new sign-in, which cannot see its old subscription:
+    // without this, both would announce every message.
+    sql.run(
+      "DELETE FROM push_subscription WHERE url = ? AND credential <> ?",
+      row.url as string,
+      row.credential as string,
+    );
+  }
   return null;
 }
 
