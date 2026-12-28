@@ -1,8 +1,10 @@
 import { asc, eq } from "drizzle-orm";
+import { armAlarm, parseRetryAt, setParseRetryAt } from "./alarm";
 import { blobKey, MAX_PART_OBJECTS, partBlobId } from "./blob";
 import type { AccountDb } from "./email-insert";
 import { applyNextCalendarMail, hasCalendarMail, queueCalendarMail } from "./itip-pending";
 import { parseMessage } from "./parse";
+import { sendNextPush, type PushHost } from "./push-send";
 import * as schema from "./schema";
 import type { EmailAddress } from "./types";
 
@@ -16,21 +18,23 @@ function addressText(list: EmailAddress[] | null | undefined): string {
 }
 
 /** What the deferred work needs from the Durable Object that owns the account. */
-export interface ParseHost {
+export interface ParseHost extends PushHost {
   db: AccountDb;
-  storage: DurableObjectStorage;
-  env: Pick<Env, "BLOBS" | "DB">;
-  accountId(): string | null;
+  env: Pick<Env, "BLOBS" | "DB" | "PUSH_HOSTS">;
   /** Pushes a StateChange to subscribers. */
   broadcast(): void;
 }
 
-/** Arms the alarm if an email waits for its body to be parsed, or calendar mail to be applied. */
+/**
+ * Arms the alarm if an email waits for its body to be parsed, or calendar mail to be applied.
+ * `delayMs` holds off both after a failure.
+ */
 export async function scheduleParseIfPending(
   db: AccountDb,
   storage: DurableObjectStorage,
   delayMs = 0,
 ): Promise<void> {
+  if (delayMs > 0) setParseRetryAt(storage, Date.now() + delayMs);
   const pending = db
     .select({ id: email.id })
     .from(email)
@@ -38,12 +42,18 @@ export async function scheduleParseIfPending(
     .limit(1)
     .get();
   if (!pending && !hasCalendarMail(storage)) return;
-  const current = await storage.getAlarm();
-  if (current === null) await storage.setAlarm(Date.now() + delayMs);
+  await armAlarm(storage, parseRetryAt(storage));
 }
 
-/** One alarm run: parses one email, or applies one calendar mail once none is left to parse. */
+/**
+ * One alarm run: sends one push that is due, or parses one email, or applies one calendar mail
+ * once none is left to parse. The caller arms the alarm for the next push.
+ */
 export async function runNextPending(host: ParseHost): Promise<void> {
+  if (await sendNextPush(host)) {
+    await scheduleParseIfPending(host.db, host.storage);
+    return;
+  }
   if (await parseNextPending(host)) return;
   const delayMs = await applyNextCalendarMail(host);
   await scheduleParseIfPending(host.db, host.storage, delayMs);

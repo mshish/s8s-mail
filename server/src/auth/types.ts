@@ -7,6 +7,8 @@ export interface Principal {
   email: string;
   /** JMAP accountIds this user may access (D1 `mail_account.owner_user_id`). */
   accountIds: string[];
+  /** What the request signed in with (./credential.ts); null for a token without a session. */
+  credential: string | null;
 }
 
 export interface SessionUser {

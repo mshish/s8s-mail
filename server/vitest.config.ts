@@ -17,6 +17,8 @@ export default defineConfig(async () => {
             BOOTSTRAP_TOKEN: "test-bootstrap-token",
             OPAQUE_SERVER_SETUP: server.createSetup(),
             TEST_MIGRATIONS: migrations,
+            // Push is off in wrangler.jsonc.
+            PUSH_HOSTS: "push.example.com, other.example.net",
           },
         },
       }),

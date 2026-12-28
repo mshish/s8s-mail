@@ -57,6 +57,7 @@ export async function setupAccount(accountId: string, addresses: string[]) {
     userId: `user-${accountId}`,
     email: addresses[0]!,
     accountIds: [accountId],
+    credential: `key:test-${accountId}`,
   };
   const app = testApp(principal);
   const mailboxes = (await call(app, [["Mailbox/get", { accountId }, "m"]])).methodResponses[0]![1]

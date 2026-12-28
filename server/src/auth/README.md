@@ -3,6 +3,7 @@ Better Auth setup and auth middleware.
 - `auth.ts`: `makeAuth(env, database)` (all plugins) and `createAuth(env)` (cached per isolate). Import it only through `index.ts` (`getAuth`, lazy).
 - `config.ts`: light constants (scopes, base path, app-password prefix) that cold-start code may import statically.
 - `jmap-auth.ts`: `jmapAuth` Hono middleware for the JMAP module. Accepts JWT access tokens (`resource=<origin>/jmap`, verified locally) and Basic app passwords; opaque tokens get 401. Sets `c.var.principal` (`Principal` in `types.ts`).
+- `credential.ts`: `Principal.credential`, the app password or session behind a request, and the check that it still works (used before every push, see `docs/push.md`).
 - `factors/`: the account security model (see below): per-session factor stamps, the `requireAccountChange` gate, pending sign-ins, the hooks that apply them to Better Auth's own endpoints.
 - `enrollment/`: invite enrollment: the enrollment-only session and the atomic "save first factor + full reset" batch.
 - `opaque/`: OPAQUE password endpoints (sign-in, set/change, step-up) and their encrypted handshake state.

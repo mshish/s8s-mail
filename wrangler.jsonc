@@ -63,6 +63,9 @@
     // SES_SECRET_ACCESS_KEY secrets, which aren't in "required" because Mailgun doesn't use them.
     "SES_REGION": "us-east-1",
     "SES_DOMAINS": "",
+    // Push services that PushSubscription URLs may point at (comma-separated host names), for
+    // phone apps that are not running. Empty turns push off (docs/push.md).
+    "PUSH_HOSTS": "",
     // From header for system mail (magic links, invites) — TODO(deploy).
     "SYSTEM_MAIL_FROM": "S8S Mail <no-reply@example.com>",
     // Public origin of this Worker (Better Auth baseURL / OIDC issuer) — TODO(deploy).

@@ -26,6 +26,8 @@ Implemented: `Core/echo`; `Mailbox/get|changes|query|set`; `Thread/get|changes`;
 
 Calendars (see [docs/calendar.md](../../../docs/calendar.md)): `Calendar/get|changes|set`; `CalendarEvent/get|changes|query|set|parse`; `ParticipantIdentity/get|set`; `CalendarEventNotification/get|changes|query|set`. Rules about events (time zones, recurrence overrides, iCalendar, who gets which mail) are in `../calendar`, which knows nothing of JMAP or storage.
 
+Push (see [docs/push.md](../../../docs/push.md)): `PushSubscription/get|set`, with the `emailPush` property of draft-ietf-jmap-emailpush. They take no `accountId`; a subscription belongs to the credential that made it (`Principal.credential`).
+
 Answered with `cannotCalculateChanges`: `Mailbox/queryChanges`, `Email/queryChanges`, `EmailSubmission/queryChanges`, `Identity/changes` (clients re-run the query). `Email/query` returns `canCalculateChanges: false`.
 
 Partial / deliberate limits:

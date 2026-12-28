@@ -15,6 +15,8 @@ export const CAP_SUBMISSION = "urn:ietf:params:jmap:submission";
 /** draft-ietf-jmap-calendars, as the bundled webmail speaks it (docs/calendar.md). */
 export const CAP_CALENDARS = "urn:ietf:params:jmap:calendars";
 export const CAP_CALENDARS_PARSE = "urn:ietf:params:jmap:calendars:parse";
+/** draft-ietf-jmap-emailpush; advertised only while push is on (docs/push.md). */
+export const CAP_EMAIL_PUSH = "urn:ietf:params:jmap:emailpush";
 /** Capabilities this server advertises and accepts in `using`. Never urn:stalwart:jmap. */
 export const SUPPORTED_CAPABILITIES = [
   CAP_CORE,
@@ -22,6 +24,7 @@ export const SUPPORTED_CAPABILITIES = [
   CAP_SUBMISSION,
   CAP_CALENDARS,
   CAP_CALENDARS_PARSE,
+  CAP_EMAIL_PUSH,
 ] as const;
 
 /** Core capability limits (RFC 8620 §2). maxSizeUpload is added per deployment (provider). */
@@ -34,6 +37,8 @@ export const LIMITS = {
   maxObjectsInSet: 128,
 } as const;
 
+/** Nesting depth of Email filters, in Email/query and in an EmailPushConfig. */
+export const MAX_FILTER_DEPTH = 16;
 export const MAX_MAILBOX_DEPTH = 10;
 export const MAX_SIZE_MAILBOX_NAME = 255;
 

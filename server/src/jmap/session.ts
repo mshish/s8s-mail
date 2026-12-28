@@ -1,13 +1,16 @@
 import { MAX_PARTICIPANTS } from "../calendar/normalize";
 import { getSendProvider, maxAttachmentBytes } from "../send";
+import { pushHosts } from "../store/push-hosts";
 import { loadAccountInfos } from "./context";
 import {
   CAP_CALENDARS,
   CAP_CALENDARS_PARSE,
   CAP_CORE,
+  CAP_EMAIL_PUSH,
   CAP_MAIL,
   CAP_SUBMISSION,
   LIMITS,
+  MAX_FILTER_DEPTH,
   MAX_MAILBOX_DEPTH,
   MAX_SIZE_MAILBOX_NAME,
   type Principal,
@@ -40,15 +43,20 @@ export const EMAIL_QUERY_SORT_OPTIONS = [
   "someInThreadHaveKeyword",
 ];
 
-/** Session state: changes with the account list or the advertised limits (no D1 read). */
+/** Session state: changes with the account list, the limits and push on/off (no D1 read). */
 export function sessionState(env: Env, principal: Principal): Promise<string> {
-  return shortHash(JSON.stringify({ a: principal.accountIds, l: attachmentLimit(env) }), 8);
+  const push = pushHosts(env).size > 0 ? { p: 1 } : {};
+  return shortHash(
+    JSON.stringify({ a: principal.accountIds, l: attachmentLimit(env), ...push }),
+    8,
+  );
 }
 
 /** The JMAP Session resource (RFC 8620 §2). */
 export async function buildSession(env: Env, principal: Principal) {
   const base = env.PUBLIC_URL.replace(/\/+$/, "");
   const limit = attachmentLimit(env);
+  const pushOn = pushHosts(env).size > 0;
   const infos = new Map((await loadAccountInfos(env, principal.accountIds)).map((a) => [a.id, a]));
 
   const accountCapabilities = {
@@ -74,14 +82,26 @@ export async function buildSession(env: Env, principal: Principal) {
     [CAP_CALENDARS_PARSE]: {},
   };
 
+  // Subscriptions live in the first account and only it pushes (docs/push.md).
+  const emailPush = {
+    [CAP_EMAIL_PUSH]: {
+      filterConditions: null,
+      maxFilterDepth: MAX_FILTER_DEPTH,
+      countProperties: [],
+    },
+  };
+
   const accounts = Object.fromEntries(
-    principal.accountIds.map((id) => [
+    principal.accountIds.map((id, i) => [
       id,
       {
         name: infos.get(id)?.name ?? id,
         isPersonal: infos.get(id)?.isPersonal ?? true,
         isReadOnly: false,
-        accountCapabilities,
+        accountCapabilities: {
+          ...accountCapabilities,
+          ...(pushOn && i === 0 ? emailPush : {}),
+        },
       },
     ]),
   );
@@ -101,6 +121,7 @@ export async function buildSession(env: Env, principal: Principal) {
     [CAP_SUBMISSION]: {},
     [CAP_CALENDARS]: {},
     [CAP_CALENDARS_PARSE]: {},
+    ...(pushOn ? { [CAP_EMAIL_PUSH]: {} } : {}),
   };
   const primaryAccounts = primary
     ? {
@@ -108,6 +129,7 @@ export async function buildSession(env: Env, principal: Principal) {
         [CAP_SUBMISSION]: primary,
         [CAP_CALENDARS]: primary,
         [CAP_CALENDARS_PARSE]: primary,
+        ...(pushOn ? { [CAP_EMAIL_PUSH]: primary } : {}),
       }
     : ({} as Record<string, string>);
 

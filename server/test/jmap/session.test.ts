@@ -23,6 +23,7 @@ describe("JMAP session", () => {
       "urn:ietf:params:jmap:calendars",
       "urn:ietf:params:jmap:calendars:parse",
       "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:emailpush",
       "urn:ietf:params:jmap:mail",
       "urn:ietf:params:jmap:submission",
     ]);
@@ -60,6 +61,7 @@ describe("JMAP session", () => {
     expect(s.primaryAccounts).toEqual({
       "urn:ietf:params:jmap:calendars": "sess-1",
       "urn:ietf:params:jmap:calendars:parse": "sess-1",
+      "urn:ietf:params:jmap:emailpush": "sess-1",
       "urn:ietf:params:jmap:mail": "sess-1",
       "urn:ietf:params:jmap:submission": "sess-1",
     });
@@ -97,6 +99,21 @@ describe("JMAP session", () => {
       },
     );
     expect(size).toBeLessThanOrEqual(getSendProvider(env).maxMessageBytes);
+  });
+
+  it("advertises EmailPush only while push is on", async () => {
+    const { app } = await setupAccount("sess-3", ["sess3@example.com"]);
+    const session = async (hosts: string) =>
+      (await (await app.request("/jmap/session", {}, { ...env, PUSH_HOSTS: hosts })).json()) as any;
+    const on = await session("push.example.com");
+    const off = await session("");
+    expect(on.accounts["sess-3"].accountCapabilities["urn:ietf:params:jmap:emailpush"]).toEqual({
+      filterConditions: null,
+      maxFilterDepth: 16,
+      countProperties: [],
+    });
+    expect(JSON.stringify(off)).not.toContain("emailpush");
+    expect(off.state).not.toBe(on.state);
   });
 
   it("/.well-known/jmap redirects to the session", async () => {

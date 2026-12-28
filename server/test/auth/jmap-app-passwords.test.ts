@@ -38,7 +38,12 @@ describe("jmapAuth: app passwords (Basic)", () => {
     expect(key.startsWith("s8s_")).toBe(true);
     const res = await callJmap(basic("Ana@Example.com", key));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ userId: ana.userId, email: "ana@example.com", accountIds });
+    expect(await res.json()).toEqual({
+      userId: ana.userId,
+      email: "ana@example.com",
+      accountIds,
+      credential: expect.stringMatching(/^key:.+/),
+    });
   });
 
   const lastUsed = async () => {

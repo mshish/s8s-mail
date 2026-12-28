@@ -43,6 +43,13 @@
       "when": 1797951096143,
       "tag": "0005_calendar_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798423491221,
+      "tag": "0006_tranquil_psynapse",
+      "breakpoints": true
     }
   ]
 }

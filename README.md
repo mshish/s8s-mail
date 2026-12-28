@@ -9,6 +9,7 @@ I want a low (or ideally no) maintenance email server that has $0 running cost. 
 **Mail**
 - Receives mail through Cloudflare Email Routing (Worker `email()` handler).
 - Mailboxes are served over **JMAP only** (RFC 8620 core, RFC 8621 mail). No CardDAV/CalDAV.
+- Phone apps get new mail while they are closed, through JMAP push subscriptions. Off by default; see [docs/push.md](docs/push.md).
 - Outbound goes through a pluggable provider. Ships Mailgun and Amazon SES (HTTP APIs), chosen per deployment or per From domain (see [Considerations in choosing an outbound email provider](docs/email-sending-provider.md) for full details).
 
 **Calendar**
@@ -53,7 +54,7 @@ Module internals live in the READMEs under `server/src/` (`auth`, `jmap`, `mail`
 | D1 (one database) | The global directory only: Better Auth tables, users to accounts, domains, address to account routing, invites, later shared-mailbox grants. **No mail data.** |
 
 - Stateless Worker invocations handle `email()` ingest and the JMAP API. They do auth, R2 I/O and MIME parsing, then call the account DO over RPC.
-- **Push** is an SSE stream held by a stateless Worker invocation. That invocation subscribes to the account DO over a WebSocket, which the DO accepts with the hibernation API. An SSE response is never held inside a DO, because that bills the DO for the whole connection.
+- **Push** is an SSE stream held by a stateless Worker invocation. That invocation subscribes to the account DO over a WebSocket, which the DO accepts with the hibernation API. An SSE response is never held inside a DO, because that bills the DO for the whole connection. For clients that are not connected, the DO's alarm POSTs to their push subscriptions ([docs/push.md](docs/push.md)).
 - A future shared mailbox is its own account (`isPersonal: false`), so its own DO, with grants in D1.
 - DO-specific code sits behind an `AccountStore` interface, so a self-hosted adapter stays possible.
 

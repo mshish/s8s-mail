@@ -4,7 +4,7 @@ import type { EmailCondition, EmailFilter, EmailSort } from "../../store/jmap-ty
 import type { MethodContext } from "../context";
 import { MethodError } from "../errors";
 import type { MethodDef } from "../registry";
-import { CAP_MAIL, LIMITS } from "../types";
+import { CAP_MAIL, LIMITS, MAX_FILTER_DEPTH } from "../types";
 import { asRecord, checkCount, escapeHtml, parseDate } from "../util";
 import { idList, parseArgs } from "./helpers";
 
@@ -20,7 +20,6 @@ const SORT_PROPERTIES = new Set([
   "someInThreadHaveKeyword",
 ]);
 export const MAX_QUERY_LIMIT = 500;
-const MAX_FILTER_DEPTH = 16;
 
 function bad(msg: string): never {
   throw new MethodError("invalidArguments", msg);
