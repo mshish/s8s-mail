@@ -27,10 +27,40 @@ export const FIXES = [
 
 /** Changes with the fixes, so an already extracted webmail is redone when they change. */
 export const fixesId = createHash("sha256")
-  .update(JSON.stringify(FIXES) + applyFixes.toString())
+  .update(JSON.stringify(FIXES) + applyFixes.toString() + rename.toString())
   .digest("hex");
 
 const TEXT = /\.(html|txt|js|json)$/;
+const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g;
+
+const cspHash = (text) => `sha256-${createHash("sha256").update(text).digest("base64")}`;
+
+/**
+ * Each page lists the hashes of its inline scripts in a Content-Security-Policy <meta>, and the
+ * browser runs no other. Some of those scripts name the chunks, so a renamed chunk needs new hashes:
+ * without them the page never gets past "Loading...".
+ */
+function rename(html, oldName, newName) {
+  const renamed = html.replaceAll(oldName, newName);
+  let out = renamed;
+  const scripts = [...renamed.matchAll(INLINE_SCRIPT)].map((match) => match[1]);
+  for (const [i, [, before]] of [...html.matchAll(INLINE_SCRIPT)].entries()) {
+    if (before !== scripts[i]) out = out.replaceAll(cspHash(before), cspHash(scripts[i]));
+  }
+  return out;
+}
+
+/** Pages with an inline script that their own policy blocks. */
+export function blockedPages(files) {
+  return Object.entries(files)
+    .filter(([name]) => name.endsWith(".html"))
+    .filter(([, bytes]) => {
+      const html = Buffer.from(bytes).toString("utf8");
+      if (!html.includes('http-equiv="Content-Security-Policy"')) return false;
+      return [...html.matchAll(INLINE_SCRIPT)].some(([, text]) => !html.includes(cspHash(text)));
+    })
+    .map(([name]) => name);
+}
 
 /** Applies the fixes to the files of the zip (name to bytes) and returns the new set. */
 export function applyFixes(files, fixes = FIXES) {
@@ -53,9 +83,11 @@ export function applyFixes(files, fixes = FIXES) {
       if (!TEXT.test(name)) continue;
       const content = Buffer.from(bytes).toString("utf8");
       if (content.includes(oldName)) {
-        out[name] = Buffer.from(content.replaceAll(oldName, newName));
+        out[name] = Buffer.from(rename(content, oldName, newName));
       }
     }
   }
+  const [blocked] = blockedPages(out);
+  assert.ok(!blocked, `webmail fix: ${blocked} would block its own inline script`);
   return out;
 }

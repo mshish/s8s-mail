@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { applyFixes } from "../../scripts/webmail-fixes.mjs";
+import { applyFixes, blockedPages } from "../../scripts/webmail-fixes.mjs";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (b: Uint8Array | undefined) => new TextDecoder().decode(b);
@@ -14,6 +15,12 @@ const build = (js: string) => ({
   "logo.png": new Uint8Array([0, 255, 1]),
 });
 
+const hashes = (scripts: string[]) =>
+  scripts.map((js) => `'sha256-${createHash("sha256").update(js).digest("base64")}'`).join(" ");
+const page = (scripts: string[], policy: string) =>
+  `<meta http-equiv="Content-Security-Policy" content="script-src 'self' ${policy}"/>` +
+  `<script src="/webmail/x.js"></script>${scripts.map((js) => `<script>${js}</script>`).join("")}`;
+
 describe("applyFixes", () => {
   it("edits the file under a new name of the same length and updates the pages", () => {
     const before = build("a();clear();load();b()");
@@ -27,6 +34,24 @@ describe("applyFixes", () => {
     expect(text(after["en/index.txt"])).toBe(`["/webmail/${name}"]`);
     expect(after["logo.png"]).toEqual(before["logo.png"]);
     expect(text(after["_next/static/chunks/other.js"])).toBe("other()");
+  });
+
+  it("keeps the inline scripts that name the file allowed by the page's own policy", () => {
+    const inline = [`push("${FILE}")`, "other()"];
+    const files = {
+      ...build("clear();load()"),
+      "en/index.html": bytes(page(inline, hashes(inline))),
+    };
+    expect(blockedPages(files)).toEqual([]);
+
+    const after = applyFixes(files, fixes);
+    const name = Object.keys(after).find((n) => n.endsWith(".js") && !n.endsWith("other.js"))!;
+    const renamed = [`push("${name}")`, "other()"];
+    expect(text(after["en/index.html"])).toBe(page(renamed, hashes(renamed)));
+    expect(blockedPages(after)).toEqual([]);
+    expect(blockedPages({ "en/index.html": bytes(page(renamed, hashes(inline))) })).toEqual([
+      "en/index.html",
+    ]);
   });
 
   it("stops the build when a new webmail version no longer matches", () => {
